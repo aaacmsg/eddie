@@ -39,7 +39,10 @@ def page_estrategia():
                                "familia": m["family"], "recomendado": "✅" if m["recommended"] else "",
                                "por qué": m["reason"], "key": m["key"]} for m in rec["models"]])
     edited = st.data_editor(models_df, hide_index=True, width="stretch",
-                            column_config={"key": None, "usar": st.column_config.CheckboxColumn(width="small")},
+                            column_config={"key": None, "usar": st.column_config.CheckboxColumn(width="small"),
+                                           "familia": st.column_config.TextColumn(width="small"),
+                                           "recomendado": st.column_config.TextColumn(width="small"),
+                                           "por qué": st.column_config.TextColumn(width="large")},
                             disabled=["modelo", "familia", "recomendado", "por qué"])
     models = edited.loc[edited["usar"], "key"].tolist()
 
@@ -249,11 +252,12 @@ def page_explicabilidad():
                 bundle_classes = training.load_bundle(run).get("classes")
             except Exception:
                 pass
-            labels = bundle_classes or [str(i) for i in range(len(m["confusion_matrix"]))]
-            st.plotly_chart(px.imshow(m["confusion_matrix"], x=labels, y=labels, text_auto=True,
-                                      labels=dict(x="Predicho", y="Real"), color_continuous_scale="Blues",
-                                      title="Matriz de confusión (holdout)").update_layout(height=380),
-                            width="stretch")
+            labels = [f"«{c}»" for c in (bundle_classes or [str(i) for i in range(len(m["confusion_matrix"]))])]
+            fig = px.imshow(m["confusion_matrix"], x=labels, y=labels, text_auto=True,
+                            labels=dict(x="Predicho", y="Real"), color_continuous_scale="Blues",
+                            title="Matriz de confusión (holdout)")
+            fig.update_xaxes(type="category").update_yaxes(type="category")
+            st.plotly_chart(fig.update_layout(height=380), width="stretch")
         if "residuals" in m:
             r = pd.DataFrame(m["residuals"])
             fig = px.scatter(r, x="y_true", y="y_pred", opacity=0.6, title="Real vs predicho (holdout)")

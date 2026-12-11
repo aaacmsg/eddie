@@ -6,6 +6,14 @@ Plataforma inteligente y multiagente, **100 % local**, que guía al usuario desd
 
 ![Arquitectura](docs/img/architecture.jpg)
 
+## Capturas
+
+| Insights priorizados | Explicabilidad (SHAP + diagnóstico) |
+|---|---|
+| ![](docs/img/screens/04_insights.png) | ![](docs/img/screens/08_explicabilidad.png) |
+| **Estrategia recomendada** | **Asistente que consulta los datos** |
+| ![](docs/img/screens/06_estrategia.png) | ![](docs/img/screens/11_chat.png) |
+
 ## ¿Qué hace?
 
 | Paso | EDDIE |

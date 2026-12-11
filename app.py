@@ -21,7 +21,7 @@ from eddie.ui import pages_model as M  # noqa: E402
 
 st.set_page_config(page_title="EDDIE", page_icon="🧠", layout="wide", initial_sidebar_state="expanded")
 st.markdown("""<style>
-.block-container {padding-top: 1.6rem; padding-bottom: 2rem;}
+.block-container {padding-top: 3.2rem; padding-bottom: 2rem;}
 [data-testid="stMetricValue"] {font-size: 1.4rem;}
 </style>""", unsafe_allow_html=True)
 
