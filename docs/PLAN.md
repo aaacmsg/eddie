@@ -7,7 +7,7 @@ Each milestone is one feature branch and one pull request into `main`. Status is
 | # | Milestone | Branch | Status |
 |---|-----------|--------|--------|
 | M0 | Scaffold, context docs, public repo | `main` (initial commit) | done |
-| M1 | Core agents: ingestion (CSV/Parquet/Excel/SQL), project state, data quality, statistics, outliers, ranked insights, target suggestion, decision log | `feat/core-agents` | planned |
+| M1 | Core agents: ingestion (CSV/Parquet/Excel/SQL), project state, data quality, statistics, outliers, ranked insights, target suggestion, decision log | `feat/core-agents` | done (PR #1) |
 | M2 | Modeling: model + validation recommendation, declarative feature engineering, training engines (native scikit-learn + PyCaret adapter), ensembles, cluster features, SHAP + diagnostics | `feat/modeling` | planned |
 | M3 | Intelligence: tool registry, Ollama/Qwen tool-calling orchestrator, MCP server | `feat/llm-mcp` | planned |
 | M4 | Streamlit guided UI (9 steps) + AI assistant chat that can run tools and draw charts | `feat/streamlit-ui` | planned |
