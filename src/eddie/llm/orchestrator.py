@@ -1,0 +1,184 @@
+"""Orchestrator agent: interprets the user's intent, plans, calls tools, explains results.
+
+Runs on a local model through Ollama (default qwen2.5:3b). Numbers always come from
+tools; the model routes and explains. Works with small models by keeping context compact
+and by recovering tool calls that the model writes as plain JSON text.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from typing import Callable
+
+from eddie import tools, tracking
+from eddie.config import LLM_MODEL, OLLAMA_HOST
+from eddie.project import Project
+from eddie.runtime.features import describe_step
+
+SYSTEM = """Eres EDDIE, un científico de datos senior que guía al usuario desde el EDA hasta un modelo de ML listo para producción.
+Reglas:
+- Responde en el idioma del usuario (por defecto español), claro y conciso, con viñetas cuando ayuden.
+- NUNCA inventes números: usa las herramientas para obtener estadísticas, insights, métricas o datos.
+- Si el usuario pide un gráfico, llama a make_chart. Si pide cambiar algo (objetivo, features, estrategia, entrenar), usa la herramienta correspondiente.
+- Explica siempre el porqué de cada recomendación y sugiere el siguiente paso.
+- Las acciones que modifican el proyecto quedan registradas en el log de decisiones.
+Guía de herramientas:
+- Conteos, promedios, tasas, agrupaciones o filtros sobre los datos -> query_data con SQL sobre la tabla `data` (ej: SELECT contract, COUNT(*) AS n, AVG(churned) AS tasa FROM data GROUP BY contract).
+- Gráficos -> make_chart (histogram de una numérica: x=numérica, color=categórica).
+- Si el usuario pide fijar/cambiar el objetivo -> set_target directamente.
+
+Paso actual del flujo: {step}
+{context}"""
+
+STEPS = ["ingesta", "objetivo", "eda", "insights", "features", "estrategia", "entrenamiento", "explicabilidad", "exportar"]
+
+
+def project_context(project: Project, max_cols: int = 40) -> str:
+    """Compact dataset schema + state + decision history for the system prompt."""
+    from eddie.agents.quality import profile_columns
+
+    df = project.data()
+    prof = profile_columns(df)
+    cols = "; ".join(f"{c['column']}({c['kind']}{', ' + str(c['null_pct']) + '% nulos' if c['null_pct'] else ''})"
+                     for c in prof[:max_cols])
+    if len(prof) > max_cols:
+        cols += f"; ... (+{len(prof) - max_cols} columnas)"
+    lines = [f"Proyecto: {project.name} | {df.height} filas × {df.width} columnas",
+             f"Columnas: {cols}",
+             f"Objetivo de negocio: {project.goal or '(no definido)'}",
+             f"Variable objetivo: {project.target or '(no definida)'} | tarea: {project.task or '(no definida)'}"]
+    if project.feature_steps:
+        lines.append("Feature steps aplicados: " + "; ".join(describe_step(s) for s in project.feature_steps))
+    if project.strategy:
+        st = project.strategy
+        lines.append(f"Estrategia: modelos={st.get('models')} métrica={st.get('metric')} "
+                     f"validación={st.get('cv_scheme')}×{st.get('folds')} motor={st.get('engine')}")
+    if project.best_run_id:
+        r = tracking.get_run(project.best_run_id)
+        if r:
+            lines.append(f"Mejor modelo: {r['model_name']} ({r['primary_metric']} holdout={r['holdout_score']})")
+    decs = tracking.list_decisions(project.id, 8)
+    if decs:
+        lines.append("Decisiones recientes: " + " | ".join(f"[{d['actor']}] {d['action']}: {d['rationale'][:80]}"
+                                                           for d in decs))
+    return "\n".join(lines)
+
+
+@dataclass
+class ChatResult:
+    reply: str
+    events: list[dict] = field(default_factory=list)  # {"tool", "args", "result"}
+    error: str | None = None
+
+
+_JSON_CALL = re.compile(r"\{[^{}]*\"name\"\s*:\s*\"(\w+)\"[^{}]*\"(?:arguments|parameters)\"\s*:\s*(\{.*?\})\s*\}", re.S)
+
+
+def _client(host: str | None = None):
+    import ollama
+
+    return ollama.Client(host=host or OLLAMA_HOST)
+
+
+def available(model: str = LLM_MODEL, host: str | None = None) -> tuple[bool, str]:
+    """(is the model reachable?, message)."""
+    try:
+        models = [m.model for m in _client(host).list().models]
+    except Exception as exc:
+        return False, f"Ollama no responde en {host or OLLAMA_HOST}: {exc}"
+    if not any(m == model or m.split(":")[0] == model or m == f"{model}:latest" for m in models):
+        return False, f"Modelo '{model}' no descargado. Ejecuta: ollama pull {model}"
+    return True, f"{model} listo"
+
+
+def list_models(host: str | None = None) -> list[str]:
+    try:
+        return [m.model for m in _client(host).list().models if "embed" not in m.model]
+    except Exception:
+        return []
+
+
+class Orchestrator:
+    def __init__(self, project: Project, model: str = LLM_MODEL, host: str | None = None,
+                 max_rounds: int = 5, allow_slow: bool = True):
+        self.project = project
+        self.model = model
+        self.host = host
+        self.max_rounds = max_rounds
+        self.allow_slow = allow_slow
+
+    def _chat(self, messages, tools_schema=None):
+        kwargs = dict(model=self.model, messages=messages, options={"temperature": 0.2, "num_ctx": 8192})
+        if tools_schema:
+            kwargs["tools"] = tools_schema
+        if self.model.startswith("qwen3"):
+            kwargs["think"] = False
+        try:
+            return _client(self.host).chat(**kwargs)
+        except TypeError:
+            kwargs.pop("think", None)
+            return _client(self.host).chat(**kwargs)
+
+    def system_message(self) -> dict:
+        return {"role": "system", "content": SYSTEM.format(step=self.project.current_step,
+                                                           context=project_context(self.project))}
+
+    def chat(self, history: list[dict], on_event: Callable[[dict], None] | None = None) -> ChatResult:
+        """history: [{"role": "user"|"assistant", "content": str}, ...] ending with the user message."""
+        schemas = [s for s in tools.all_schemas(self.project.current_step)
+                   if self.allow_slow or not tools.REGISTRY[s["function"]["name"]].slow]
+        msgs = [self.system_message()] + [{"role": m["role"], "content": m["content"]} for m in history[-12:]]
+        events: list[dict] = []
+        try:
+            for _ in range(self.max_rounds):
+                resp = self._chat(msgs, schemas)
+                msg = resp.message
+                calls = [(c.function.name, dict(c.function.arguments or {})) for c in (msg.tool_calls or [])]
+                content = msg.content or ""
+                if not calls:
+                    calls = [(m.group(1), json.loads(m.group(2))) for m in _JSON_CALL.finditer(content)
+                             if m.group(1) in tools.REGISTRY and _valid_json(m.group(2))]
+                    if calls:
+                        content = ""
+                if not calls:
+                    return ChatResult(_strip_think(content), events)
+                msgs.append({"role": "assistant", "content": content,
+                             "tool_calls": [{"function": {"name": n, "arguments": a}} for n, a in calls]})
+                for name, args in calls:
+                    ev = {"tool": name, "args": args, "result": None}
+                    if on_event:
+                        on_event({**ev, "status": "running"})
+                    ev["result"] = tools.call(name, self.project, args, actor="llm")
+                    events.append(ev)
+                    if on_event:
+                        on_event({**ev, "status": "done"})
+                    msgs.append({"role": "tool", "content": tools.to_json(ev["result"]), "tool_name": name})
+            resp = self._chat(msgs + [{"role": "user", "content": "Resume los resultados para el usuario."}])
+            return ChatResult(_strip_think(resp.message.content or ""), events)
+        except Exception as exc:
+            return ChatResult("", events, error=f"{type(exc).__name__}: {exc}")
+
+    def explain(self, topic: str, payload: dict | list, audience: str = "analista de datos") -> str:
+        """One-shot explanation of a deterministic result (no tools)."""
+        prompt = (f"Explica para un {audience}, en español y en 5-8 viñetas como máximo, qué significan estos "
+                  f"resultados de '{topic}', por qué importan y qué hacer a continuación. Usa solo los datos dados.\n\n"
+                  f"{tools.to_json(payload if isinstance(payload, dict) else {'items': payload}, 5000)}")
+        try:
+            resp = self._chat([self.system_message(), {"role": "user", "content": prompt}])
+            return _strip_think(resp.message.content or "")
+        except Exception as exc:
+            return f"(LLM no disponible: {exc})"
+
+
+def _valid_json(s: str) -> bool:
+    try:
+        json.loads(s)
+        return True
+    except ValueError:
+        return False
+
+
+def _strip_think(text: str) -> str:
+    return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
