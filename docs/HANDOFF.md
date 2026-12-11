@@ -1,3 +1,62 @@
 # Handoff
 
-_Work in progress; updated at the end of each session._
+**Last session:** 2026-12-10 → 2026-12-11 (overnight, autonomous) · **State of `main`:** MVP complete, M0–M6 merged, M7 (this doc) in progress.
+
+## What exists now
+
+| Milestone | PR | Summary |
+|---|---|---|
+| M0 Scaffold | (initial commit) | Repo, plan, architecture, agreements, ADR |
+| M1 Core agents | #1 | Ingestion (files + SQL), quality, stats, outliers, ranked insights (leakage first), target suggestion, project state, decision log |
+| M2 Modeling | #2 | Recommendations with reasons, feature suggestions, native + PyCaret engines, ensembles, cluster features, SHAP, diagnostics |
+| M3 LLM + MCP | #3 | 21-tool registry, Qwen/Ollama orchestrator, MCP server (stdio + HTTP) |
+| M4 UI | #4 | Streamlit 9-step guided flow + decision log + assistant chat panel + "explain with AI" |
+| M5 Kedro export | #5 | Standalone Kedro project (processing / training / inference), verified with `kedro run` |
+| M6 Docker + PyCaret | #6 | Python 3.11 image with PyCaret 3.3.2; PyCaret engine tests pass in the container |
+
+Tests: `python -m pytest` → 27 passed locally (2 skipped: PyCaret needs Python ≤ 3.11; live LLM needs `EDDIE_LLM_TESTS=1`). In Docker: full suite 26 passed + `tests/test_pycaret.py` 2 passed (about 10 min).
+
+## How to try it (5 minutes)
+
+```bash
+cd eddie
+.venv/Scripts/python.exe -m streamlit run app.py     # http://localhost:8501
+```
+1. **Ingesta → Ejemplos → "Abandono de clientes".**
+2. **Objetivo:** `churned` is suggested first → Confirmar.
+3. **Insights:** the #1 finding is the planted leakage column `cancellation_reason` → "Eliminar columna". Also drop `customer_id` and `country`.
+4. **Features:** apply the suggestions (date parts, ratio total/tenure, ...).
+5. **Estrategia** → Guardar. **Entrenamiento** → Comparar → Entrenar y evaluar.
+6. **Explicabilidad:** SHAP + diagnostics. **Exportar:** Kedro zip + report.
+7. Try the right-hand chat: *"¿cuál es la tasa de abandono por tipo de contrato?"*, *"grafica monthly_charges por churned"*.
+
+PyCaret version: `docker compose -f docker/compose.yml up --build` (Ollama must be running on the host).
+
+## Decisions I made without you (please review)
+1. **PyCaret is optional, not the core.** Your machine's Windows Smart App Control blocks every Python except the system 3.14, and PyCaret needs ≤ 3.11. So the default engine is native scikit-learn/LightGBM/XGBoost, and PyCaret runs in Docker behind the same interface (ADR 0001 §1).
+2. **Kedro for the "production-ready code".** The export reuses the exact runtime modules. The holdout metric of the Kedro run equals EDDIE's.
+3. **Default LLM `qwen2.5:3b`.** I compared it with `qwen3:4b` on 3 tasks. qwen3 picked the right tool 3/3 times, but each answer took about 7 min on this CPU and its "thinking" leaked into replies. qwen2.5 took about 45–130 s per answer and got 2/3 right. I added a nudge-retry and a deterministic fast path for "fija X como objetivo"; with those, the live test passes. You can switch models in the sidebar.
+4. **UI in Spanish, code and docs in English.**
+5. **PRs merged by me** with merge commits, so the branch history is visible. Each PR body lists how it was verified.
+6. **Pinned `scikit-learn==1.7.2` locally** (newer builds have a DLL blocked by Smart App Control).
+
+## Open questions for you
+- **What is "Jev"** in the architecture diagram (next to n8n)? I didn't build anything for it.
+- **n8n:** documented how to connect it to the MCP server (`docs/INTEGRATIONS.md`), but not tested (n8n isn't installed). Do you want a working n8n workflow in the repo (I can run n8n in Docker)?
+- Should the **UI be bilingual** (ES/EN toggle)?
+- Is **CPU-only inference** the target? The assistant is usable but slow (about 1 min per answer). A GPU, or a hosted model only for non-sensitive data, would change the default.
+
+## Not verified / known gaps
+- **No visual check in a real browser.** The Chrome extension wasn't connected overnight. Every page is tested headless with Streamlit AppTest (renders + a click-driven flow), but layout and polish haven't been seen by a human. **Open it first and tell me what feels off.**
+- PyCaret engine: tested for classification and regression compare/tune/blend/finalize plus SHAP. Not tested: time-series folds and stacking with PyCaret.
+- Large datasets (> 1M rows): statistics sample 20k rows, but training uses everything; there's no progress estimate.
+- The chat history lives only in the browser session (not persisted).
+- SHAP for SVM/KNN/ensembles uses a bounded permutation explainer (60 rows), so it's approximate.
+
+## Suggested next steps (M8+)
+1. Human UX pass in the browser; fix whatever feels clunky.
+2. Persist chat history per project; stream LLM tokens.
+3. Threshold tuning + calibration for classifiers (cost-based decision threshold).
+4. Time-series feature helpers (lags, rolling windows) when a time column is set.
+5. Working n8n workflow + "Jev" once clarified.
+6. Optional: MLflow tracking backend in addition to SQLite.
