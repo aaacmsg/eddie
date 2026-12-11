@@ -277,6 +277,9 @@ def page_explicabilidad():
             st.plotly_chart(px.histogram(r, x="residuo", title="Distribución de residuos")
                             .update_layout(template=C.PLOT_TEMPLATE, height=380), width="stretch")
 
+    if m.get("threshold_curve"):
+        _threshold_section(p, run)
+
     st.subheader("SHAP: ¿qué variables mueven las predicciones?")
     sh = _cached_shap(rid)
     if "error" in sh:
@@ -301,6 +304,7 @@ def page_explicabilidad():
             fig = px.strip(pd.DataFrame(rows), x="shap", y="feature", color="valor (normalizado)",
                            title="Impacto por observación (beeswarm)")
             fig.update_traces(marker=dict(size=4, opacity=0.6))
+            fig.update_yaxes(autorange="reversed")  # most important feature on top
             st.plotly_chart(fig.update_layout(template=C.PLOT_TEMPLATE, height=460, showlegend=False),
                             width="stretch")
         st.caption(f"Método SHAP: {sh['method']} · {sh['n_rows']} filas del holdout"
@@ -330,6 +334,33 @@ def page_explicabilidad():
                       "top_variables": (sh or {}).get("by_column", [])[:10],
                       "diagnostics": [{k: d[k] for k in ("title", "detail")} for d in diags]}, f"shap_{rid}")
     st.page_link(st.session_state["pages"]["exportar"], label="Siguiente: exportar a producción →", icon="📦")
+
+
+def _threshold_section(p: Project, run: dict) -> None:
+    m = run["metrics"]
+    curve = pd.DataFrame(m["threshold_curve"])
+    current = run["spec"]["model"].get("threshold")
+    st.subheader("Umbral de decisión")
+    st.caption("Por defecto se predice la clase positiva cuando su probabilidad ≥ 0.5. Mover el umbral cambia el "
+               "equilibrio entre precisión (menos falsas alarmas) y recall (detectar más positivos).")
+    c1, c2 = st.columns([0.6, 0.4])
+    with c1:
+        long = curve.melt(id_vars="threshold", value_vars=["precision", "recall", "f1", "positive_rate"],
+                          var_name="métrica", value_name="valor")
+        fig = px.line(long, x="threshold", y="valor", color="métrica", markers=True)
+        thr = c2.slider("Umbral", 0.05, 0.95, float(current or m.get("best_f1_threshold", 0.5)), 0.05,
+                        key=f"thr_{run['run_id']}")
+        fig.add_vline(x=thr, line_dash="dash")
+        st.plotly_chart(fig.update_layout(template=C.PLOT_TEMPLATE, height=320), width="stretch")
+    row = curve.iloc[(curve["threshold"] - thr).abs().argmin()]
+    c2.metric("Precisión", f"{row['precision']:.3f}")
+    c2.metric("Recall", f"{row['recall']:.3f}")
+    c2.metric("% predicho positivo", f"{100 * row['positive_rate']:.1f}%")
+    c2.caption(f"Mejor F1 en umbral {m.get('best_f1_threshold')} · umbral guardado: {current if current is not None else '0.5 (por defecto)'}")
+    if c2.button("Guardar umbral en el modelo", key=f"save_thr_{run['run_id']}"):
+        res = training.set_threshold(p, run["run_id"], thr)
+        st.toast(f"Umbral {res['threshold']} guardado (se usa en predicción y en la exportación)", icon="✅")
+        st.rerun()
 
 
 @st.cache_data(show_spinner="Calculando SHAP…", max_entries=16)

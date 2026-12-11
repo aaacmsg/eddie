@@ -224,6 +224,9 @@ class NativeEngine:
                 fpr, tpr, thr = roc_curve(y, proba[:, 1])
                 idx = np.linspace(0, len(fpr) - 1, min(100, len(fpr))).astype(int)
                 out["roc_curve"] = {"fpr": fpr[idx].round(4).tolist(), "tpr": tpr[idx].round(4).tolist()}
+                curve = M.threshold_curve(y, proba[:, 1])
+                out["threshold_curve"] = curve
+                out["best_f1_threshold"] = max(curve, key=lambda r: r["f1"])["threshold"]
         else:
             out["metrics"] = M.compute_metrics(task, y, pred)
             n = min(500, len(y))
@@ -489,6 +492,27 @@ def finalize(project: Project, model_key: str, tune: bool = False, members: list
     if project.task == "clustering":
         return NativeEngine().finalize_cluster(project, model_key, int(k or project.strategy.get("k", 4)))
     return eng.finalize(project, model_key, tune=tune, members=members, progress=progress)
+
+
+def set_threshold(project: Project, run_id: str, threshold: float, actor: str = "user") -> dict:
+    """Store a custom decision threshold (binary classification) in the run's bundle and spec."""
+    run = tracking.get_run(run_id)
+    if run is None or run["task"] != "classification":
+        raise ValueError("El umbral solo aplica a clasificación binaria")
+    bundle = joblib.load(run["artifact"])
+    if not bundle.get("classes") or len(bundle["classes"]) != 2:
+        raise ValueError("El umbral solo aplica a clasificación binaria")
+    thr = round(float(threshold), 3)
+    bundle["spec"]["threshold"] = thr
+    joblib.dump(bundle, run["artifact"])
+    run["spec"]["model"]["threshold"] = thr
+    tracking.save_run(run)
+    curve = {r["threshold"]: r for r in run["metrics"].get("threshold_curve", [])}
+    at = curve.get(min(curve, key=lambda t: abs(t - thr))) if curve else {}
+    project.log("explicabilidad", "set_threshold",
+                f"Umbral de decisión = {thr} (precision={at.get('precision')}, recall={at.get('recall')})",
+                {"run_id": run_id, "threshold": thr}, actor=actor)
+    return {"run_id": run_id, "threshold": thr, **({k: at[k] for k in ("precision", "recall", "f1")} if at else {})}
 
 
 def load_bundle(run: dict) -> dict:
