@@ -1,0 +1,64 @@
+# EDDIE: Exploratory Data Analysis & Intelligence Engine
+
+Plataforma inteligente y multiagente, **100 % local**, que guía al usuario desde un dataset crudo hasta un modelo de ML explicado y listo para producción, mediante una interfaz visual por pasos y un asistente en lenguaje natural (Ollama + Qwen).
+
+> *A local, LLM-guided, multi-agent platform that takes you from a raw dataset (CSV / Parquet / Excel / SQL table) to an explained, production-ready model (Kedro export), with every decision logged.*
+
+![Arquitectura](docs/img/architecture.jpg)
+
+## ¿Qué hace?
+
+| Paso | EDDIE |
+|---|---|
+| 1. Ingesta | Carga CSV / Parquet / Excel o conecta a una base de datos (SQLAlchemy) y elige tabla o consulta |
+| 2. Objetivo | Sugiere la variable objetivo y el tipo de problema (clasificación / regresión / clustering) y explica por qué |
+| 3. EDA | Calidad de datos, distribuciones, percentiles, normalidad, outliers (IQR, z-score, Isolation Forest), correlaciones |
+| 4. Insights | Hallazgos **ordenados por importancia** (fuga de datos, desbalance, nulos, ...) con acción sugerida aplicable en un clic |
+| 5. Feature engineering | Features sugeridas y manuales (fechas, log, indicadores de nulos, ratios, expresiones SQL), declarativas y reproducibles |
+| 6. Estrategia | Algoritmos recomendados, esquema de validación, métrica, desbalance, ensambles, clusters como features |
+| 7. Entrenamiento | Leaderboard con validación cruzada, tuning, blend/stack, holdout, historial de corridas |
+| 8. Explicabilidad | SHAP, matriz de confusión, ROC, residuos y diagnósticos con "aplicar y re-entrenar" |
+| 9. Exportar | Proyecto **Kedro** listo para producción, modelo `.joblib` y reporte Markdown |
+
+En cada paso hay un **asistente (Qwen vía Ollama)** que responde preguntas, consulta los datos, dibuja gráficos y ejecuta herramientas. Todo queda en el **registro de decisiones**.
+
+## Inicio rápido
+
+```bash
+# 1. LLM local
+ollama pull qwen2.5:3b
+
+# 2. Entorno (Python >= 3.10)
+python -m venv .venv
+.venv/Scripts/activate        # Windows  (source .venv/bin/activate en Linux/Mac)
+pip install -e ".[dev,kedro]"
+
+# 3. App
+streamlit run app.py
+```
+
+### Con PyCaret (Docker, Python 3.11)
+```bash
+docker compose -f docker/compose.yml up --build
+# http://localhost:8501  (usa Ollama del host)
+```
+
+### Servidor MCP (Claude Desktop, n8n, otros agentes)
+```bash
+python -m eddie.mcp_server            # stdio
+python -m eddie.mcp_server --http     # streamable HTTP en :8765
+```
+
+## Documentación
+- [Plan e hitos](docs/PLAN.md)
+- [Arquitectura](docs/ARCHITECTURE.md)
+- [Acuerdos de trabajo](docs/AGREEMENTS.md)
+- [Decisiones técnicas (ADR)](docs/adr/0001-decisions.md)
+- [Problema y outcome](docs/EDDIE_Problema_Outcome.md)
+- [Integraciones (MCP / n8n)](docs/INTEGRATIONS.md)
+- [Handoff](docs/HANDOFF.md)
+
+## Stack
+Python · Polars · Streamlit · Plotly · scikit-learn · LightGBM · XGBoost · PyCaret · SHAP · Ollama (Qwen) · MCP · Kedro · SQLite
+
+Proyecto final · Cesar Santiago · DSaIA-1GS242

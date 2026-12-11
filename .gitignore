@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+# runtime workspace (user datasets, models, decision DBs) never goes to git
+workspace/
+exports/
+logs/
+catboost_info/
+mlruns/
+*.joblib
+*.pkl
+.env
+.streamlit/secrets.toml
