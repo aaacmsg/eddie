@@ -1,0 +1,62 @@
+# Integrations: MCP clients and n8n
+
+EDDIE exposes its agents through an MCP server (`src/eddie/mcp_server.py`). Any MCP client can drive the full flow: Claude Desktop, Claude Code, n8n, or another agent.
+
+## Tools
+
+| Group | Tools |
+|---|---|
+| Projects | `list_projects`, `create_project_from_file`, `create_project_from_sql` |
+| Data understanding | `dataset_overview`, `column_details`, `list_insights`, `correlations`, `outlier_report`, `query_data`, `make_chart` |
+| Objective | `suggest_target`, `set_target`, `target_analysis` |
+| Feature engineering | `suggest_features`, `add_feature`, `remove_feature` |
+| Strategy | `recommend_strategy`, `update_strategy` |
+| Training | `train_models`, `finalize_model`, `list_runs` |
+| Explanation / traceability | `explain_model`, `decision_log` |
+| Production | `export_kedro` |
+
+Every tool except project creation takes `project_id`. State-changing calls are logged with `actor=mcp`.
+
+## Run the server
+
+```bash
+python -m eddie.mcp_server                      # stdio
+python -m eddie.mcp_server --http --port 8765   # streamable HTTP at http://127.0.0.1:8765/mcp
+docker compose -f docker/compose.yml up         # also starts the HTTP server on :8765
+```
+
+Set `EDDIE_HOME` so that the Streamlit app and the MCP server share the same workspace. Projects created from either side then show up in the other.
+
+## Claude Desktop / Claude Code
+
+`claude_desktop_config.json` (or `.mcp.json` for Claude Code):
+
+```json
+{
+  "mcpServers": {
+    "eddie": {
+      "command": "C:/path/to/eddie/.venv/Scripts/python.exe",
+      "args": ["-m", "eddie.mcp_server"],
+      "env": { "EDDIE_HOME": "C:/path/to/eddie/workspace" }
+    }
+  }
+}
+```
+
+Claude Code one-liner: `claude mcp add eddie -- C:/path/to/eddie/.venv/Scripts/python.exe -m eddie.mcp_server`
+
+## n8n (EDA → ML pipeline workflows)
+
+n8n's **MCP Client Tool** node (used by an AI Agent node) connects to the HTTP endpoint:
+
+1. Start EDDIE's MCP server with `--http` (or via docker compose).
+2. In n8n, add an **AI Agent** node, attach an **Ollama Chat Model** (same local Qwen), and attach an **MCP Client Tool** with endpoint `http://host.docker.internal:8765/mcp` (or `http://localhost:8765/mcp` when n8n is not in Docker), transport *HTTP Streamable*.
+3. Example prompts or scheduled workflows:
+   - *Nightly retrain:* Schedule Trigger → AI Agent: "create_project_from_sql with url=… table=customers, set_target churned, update_strategy with the recommendation, train_models, finalize_model with the best model, export_kedro" → Slack/email node with the metrics.
+   - *Data quality gate:* Webhook (new file) → AI Agent: "create_project_from_file … then list_insights; reply FAIL if any insight is critical" → IF node.
+
+The n8n side was not tested in this MVP (n8n isn't installed on the dev machine). The MCP endpoint it uses is covered by `tests/test_tools_mcp.py`.
+
+## "Jev"
+
+The architecture diagram includes a **Jev** box next to n8n. Its meaning is still an open question for the project owner (see `docs/HANDOFF.md`).

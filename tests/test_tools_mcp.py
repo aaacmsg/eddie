@@ -79,3 +79,11 @@ def test_live_llm_sets_target(project):
         [{"role": "user", "content": "Quiero predecir qué clientes abandonan (churned). Fija esa variable objetivo."}])
     assert res.error is None
     assert Project.load(project.id).target == "churned"
+
+
+def test_fast_path_set_target(project):
+    o = orchestrator.Orchestrator(project)
+    assert o._fast_path("Fija churned como variable objetivo") == (
+        "set_target", {"column": "churned", "task": "classification",
+                       "reason": "Pedido explícito del usuario: Fija churned como variable objetivo"})
+    assert o._fast_path("¿qué variable objetivo me recomiendas?") is None

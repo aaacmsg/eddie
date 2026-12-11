@@ -1,0 +1,33 @@
+# docker compose -f docker/compose.yml up --build
+# UI: http://localhost:8501 · MCP (HTTP): http://localhost:8765/mcp · LLM: Ollama running on the host
+services:
+  eddie:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: eddie:latest
+    ports:
+      - "8501:8501"
+    environment:
+      OLLAMA_HOST: http://host.docker.internal:11434
+      EDDIE_LLM_MODEL: ${EDDIE_LLM_MODEL:-qwen2.5:3b}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - eddie-data:/data
+
+  eddie-mcp:
+    image: eddie:latest
+    depends_on: [eddie]
+    command: ["python", "-m", "eddie.mcp_server", "--http", "--host", "0.0.0.0", "--port", "8765"]
+    ports:
+      - "8765:8765"
+    environment:
+      OLLAMA_HOST: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - eddie-data:/data
+
+volumes:
+  eddie-data:
