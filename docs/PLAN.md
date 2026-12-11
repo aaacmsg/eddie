@@ -11,7 +11,7 @@ Each milestone is one feature branch and one pull request into `main`. Status is
 | M2 | Modeling: model + validation recommendation, declarative feature engineering, training engines (native scikit-learn + PyCaret adapter), ensembles, cluster features, SHAP + diagnostics | `feat/modeling` | done (PR #2) |
 | M3 | Intelligence: tool registry, Ollama/Qwen tool-calling orchestrator, MCP server | `feat/llm-mcp` | done (PR #3) |
 | M4 | Streamlit guided UI (9 steps) + AI assistant chat that can run tools and draw charts | `feat/streamlit-ui` | done (PR #4) |
-| M5 | Export to a production-ready Kedro project (train + inference pipelines), verified with `kedro run` | `feat/kedro-export` | planned |
+| M5 | Export to a production-ready Kedro project (train + inference pipelines), verified with `kedro run` | `feat/kedro-export` | done (PR #5) |
 | M6 | Docker image (Python 3.11) with PyCaret engine; compose file talking to host Ollama | `feat/docker-pycaret` | planned |
 | M7 | Handoff, demo dataset, report export, polish | `docs/handoff` | planned |
 
