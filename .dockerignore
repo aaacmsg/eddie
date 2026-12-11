@@ -1,0 +1,7 @@
+.venv
+.git
+workspace
+exports
+**/__pycache__
+.pytest_cache
+*.egg-info

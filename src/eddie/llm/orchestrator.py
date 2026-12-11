@@ -27,7 +27,8 @@ Reglas:
 Guía de herramientas:
 - Conteos, promedios, tasas, agrupaciones o filtros sobre los datos -> query_data con SQL sobre la tabla `data` (ej: SELECT contract, COUNT(*) AS n, AVG(churned) AS tasa FROM data GROUP BY contract).
 - Gráficos -> make_chart (histogram de una numérica: x=numérica, color=categórica).
-- Si el usuario pide fijar/cambiar el objetivo -> set_target directamente.
+- Si el usuario pide fijar/definir/usar una variable objetivo -> llama a set_target (si no sabe cuál, primero suggest_target y en la siguiente llamada set_target con la mejor candidata). No basta con sugerir.
+- Si el usuario pide aplicar/eliminar/crear una feature -> add_feature; entrenar -> train_models.
 
 Paso actual del flujo: {step}
 {context}"""
@@ -131,6 +132,17 @@ class Orchestrator:
                    if self.allow_slow or not tools.REGISTRY[s["function"]["name"]].slow]
         msgs = [self.system_message()] + [{"role": m["role"], "content": m["content"]} for m in history[-12:]]
         events: list[dict] = []
+        nudged = False
+        fast = self._fast_path(history[-1]["content"] if history else "")
+        if fast:
+            name, args = fast
+            ev = {"tool": name, "args": args, "result": tools.call(name, self.project, args, actor="llm")}
+            events.append(ev)
+            if on_event:
+                on_event({**ev, "status": "done"})
+            msgs.append({"role": "assistant", "content": "",
+                         "tool_calls": [{"function": {"name": name, "arguments": args}}]})
+            msgs.append({"role": "tool", "content": tools.to_json(ev["result"]), "tool_name": name})
         try:
             for _ in range(self.max_rounds):
                 resp = self._chat(msgs, schemas)
@@ -142,6 +154,13 @@ class Orchestrator:
                              if m.group(1) in tools.REGISTRY and _valid_json(m.group(2))]
                     if calls:
                         content = ""
+                if not calls and not nudged and any(n in content for n in tools.REGISTRY):
+                    # small models sometimes describe the tool instead of calling it: ask once more
+                    nudged = True
+                    msgs.append({"role": "assistant", "content": content})
+                    msgs.append({"role": "user", "content": "No lo describas: ejecuta ahora la herramienta "
+                                                            "correspondiente con una llamada (tool call)."})
+                    continue
                 if not calls:
                     return ChatResult(_strip_think(content), events)
                 msgs.append({"role": "assistant", "content": content,
@@ -159,6 +178,23 @@ class Orchestrator:
             return ChatResult(_strip_think(resp.message.content or ""), events)
         except Exception as exc:
             return ChatResult("", events, error=f"{type(exc).__name__}: {exc}")
+
+    _SET_TARGET = re.compile(r"\b(fija|fijar|define|definir|usa|usar|establece|establecer|set|use)\b.*"
+                             r"\b(objetivo|target|variable a predecir)", re.I | re.S)
+
+    def _fast_path(self, text: str) -> tuple[str, dict] | None:
+        """Deterministic routing for unambiguous commands (reliable even with tiny models)."""
+        if not self._SET_TARGET.search(text):
+            return None
+        from eddie.agents.target import infer_task
+
+        raw = self.project.raw()
+        named = [c for c in raw.columns if re.search(rf"\b{re.escape(c)}\b", text, re.I)]
+        if len(named) != 1:
+            return None
+        col = named[0]
+        return "set_target", {"column": col, "task": infer_task(raw[col]),
+                              "reason": f"Pedido explícito del usuario: {text[:120]}"}
 
     def explain(self, topic: str, payload: dict | list, audience: str = "analista de datos") -> str:
         """One-shot explanation of a deterministic result (no tools)."""
