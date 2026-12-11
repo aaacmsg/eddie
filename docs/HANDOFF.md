@@ -47,7 +47,7 @@ PyCaret version: `docker compose -f docker/compose.yml up --build` (Ollama must 
 - Is **CPU-only inference** the target? The assistant is usable but slow (about 1 min per answer). A GPU, or a hosted model only for non-sensitive data, would change the default.
 
 ## Not verified / known gaps
-- **No visual check in a real browser.** The Chrome extension wasn't connected overnight. Every page is tested headless with Streamlit AppTest (renders + a click-driven flow), but layout and polish haven't been seen by a human. **Open it first and tell me what feels off.**
+- **Visual check done with headless Chromium, not by a human.** The Chrome extension wasn't connected, so `scripts/qa_walkthrough.py` (Playwright in Docker) clicked through the whole flow, including a live chat question. I fixed what looked wrong: a clipped assistant header, numeric confusion-matrix axes, and truncated reasons on the strategy step (PR #8). Screenshots are in `docs/img/screens/`. **Please still open it yourself and tell me what feels off.**
 - PyCaret engine: tested for classification and regression compare/tune/blend/finalize plus SHAP. Not tested: time-series folds and stacking with PyCaret.
 - Large datasets (> 1M rows): statistics sample 20k rows, but training uses everything; there's no progress estimate.
 - The chat history lives only in the browser session (not persisted).
