@@ -1,0 +1,270 @@
+"""Shared Streamlit helpers: session project, cached agent calls, charts, chat panel."""
+
+from __future__ import annotations
+
+import json
+
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import polars as pl
+import streamlit as st
+
+from eddie import tools
+from eddie.agents import insights as insights_agent
+from eddie.agents import outliers, quality, stats
+from eddie.config import LLM_MODEL
+from eddie.project import Project
+
+SEVERITY_COLOR = {"crítico": "#c0392b", "alto": "#e67e22", "medio": "#d4ac0d", "bajo": "#7f8c8d"}
+PLOT_TEMPLATE = "plotly_white"
+
+
+# ------------------------------------------------------------------ project in session
+def current_project() -> Project | None:
+    pid = st.session_state.get("project_id")
+    if not pid:
+        return None
+    try:
+        return Project.load(pid)
+    except FileNotFoundError:
+        st.session_state.pop("project_id", None)
+        return None
+
+
+def open_project(pid: str) -> None:
+    st.session_state["project_id"] = pid
+
+
+def require_project(step: str) -> Project:
+    p = current_project()
+    if p is None:
+        st.info("Primero carga un dataset o abre un proyecto en **1 · Ingesta**.")
+        st.stop()
+    p.set_step(step)
+    return p
+
+
+def require_target(p: Project) -> None:
+    if not p.task:
+        st.warning("Define la variable objetivo y el tipo de problema en **2 · Objetivo**.")
+        st.stop()
+
+
+def state_key(p: Project) -> str:
+    """Changes whenever the modeling dataset changes (for caching)."""
+    return json.dumps([p.id, p.raw_path.stat().st_mtime, p.feature_steps, p.target, p.task], default=str)
+
+
+# ------------------------------------------------------------------ cached agent calls
+@st.cache_data(show_spinner=False, max_entries=16)
+def cached_quality(key: str, pid: str) -> dict:
+    return quality.dataset_quality(Project.load(pid).data())
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def cached_insights(key: str, pid: str) -> list[dict]:
+    p = Project.load(pid)
+    return insights_agent.generate(p.data(), p.target, p.task)
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def cached_describe(key: str, pid: str) -> dict:
+    return stats.describe(Project.load(pid).data())
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def cached_corr(key: str, pid: str, method: str) -> dict:
+    return stats.correlations(Project.load(pid).data(), method=method)
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def cached_outliers(key: str, pid: str) -> tuple[list, dict]:
+    p = Project.load(pid)
+    df = p.data()
+    return outliers.univariate(df), outliers.isolation_forest(df, exclude=[p.target] if p.target else None)
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def cached_assoc(key: str, pid: str) -> list[dict]:
+    p = Project.load(pid)
+    return stats.target_association(p.data(), p.target, p.task) if p.target else []
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def cached_recommend(key: str, pid: str, time_column: str | None) -> dict:
+    from eddie.agents import recommend
+
+    p = Project.load(pid)
+    return recommend.recommend(p.data(), p.target, p.task, time_column)
+
+
+# ------------------------------------------------------------------ UI bits
+def kpi_row(items: list[tuple[str, object, str | None]]) -> None:
+    cols = st.columns(len(items))
+    for col, (label, value, help_) in zip(cols, items):
+        col.metric(label, value, help=help_)
+
+
+def severity_badge(sev: str, score: float) -> str:
+    color = SEVERITY_COLOR.get(sev, "#7f8c8d")
+    return (f"<span style='background:{color};color:white;padding:2px 8px;border-radius:10px;"
+            f"font-size:0.75rem;font-weight:600'>{sev.upper()} · {score:.0f}</span>")
+
+
+def to_pandas_sample(df: pl.DataFrame, n: int = 20000) -> pd.DataFrame:
+    if df.height > n:
+        df = df.sample(n, seed=42)
+    return df.to_pandas()
+
+
+def render_chart(project: Project, spec: dict, key: str | None = None) -> None:
+    """Render a chart spec produced by the make_chart tool."""
+    df = project.data()
+    kind, x, y, color = spec.get("kind"), spec.get("x"), spec.get("y"), spec.get("color")
+    cols = [c for c in {x, y, color} if c]
+    pdf = to_pandas_sample(df.select(cols)) if cols else None
+    if color and pdf is not None:
+        pdf[color] = pdf[color].astype(str)
+    if kind == "histogram":
+        fig = px.histogram(pdf, x=x, color=color, marginal="box", barmode="overlay", opacity=0.75)
+    elif kind == "box":
+        fig = px.box(pdf, x=color if (color and not y) else x if y else None, y=y or x, color=color)
+    elif kind == "violin":
+        fig = px.violin(pdf, x=color if not y else x, y=y or x, color=color, box=True)
+    elif kind == "scatter":
+        fig = px.scatter(pdf, x=x, y=y, color=color, opacity=0.6)
+    elif kind == "line":
+        fig = px.line(pdf.sort_values(x), x=x, y=y, color=color)
+    elif kind == "bar":
+        vc = pdf.groupby([c for c in [x, color] if c], dropna=False).size().reset_index(name="n")
+        fig = px.bar(vc, x=x, y="n", color=color, barmode="group")
+    elif kind == "heatmap":
+        c = stats.correlations(df)
+        fig = px.imshow(c["matrix"], x=c["columns"], y=c["columns"], color_continuous_scale="RdBu_r",
+                        zmin=-1, zmax=1, text_auto=".2f")
+    else:
+        st.caption(f"Tipo de gráfico no soportado: {kind}")
+        return
+    fig.update_layout(template=PLOT_TEMPLATE, height=380, margin=dict(l=10, r=10, t=30, b=10))
+    st.plotly_chart(fig, width="stretch", key=key)
+
+
+def apply_action(p: Project, action: dict, rationale: str) -> None:
+    """Apply an insight/diagnostic action (feature step or strategy change)."""
+    if action["type"] == "feature_step":
+        p.add_feature_step(action["step"], rationale, actor="user")
+    elif action["type"] == "strategy":
+        st_ = dict(p.strategy)
+        st_.update(action["strategy"])
+        p.set_strategy(st_, rationale, actor="user")
+
+
+def llm_ready() -> tuple[bool, str]:
+    from eddie.llm.orchestrator import available
+
+    if "llm_status" not in st.session_state or st.session_state.get("llm_status_model") != llm_model():
+        st.session_state["llm_status"] = available(llm_model())
+        st.session_state["llm_status_model"] = llm_model()
+    return st.session_state["llm_status"]
+
+
+def llm_model() -> str:
+    return st.session_state.get("llm_model", LLM_MODEL)
+
+
+def explain_button(p: Project, topic: str, payload, key: str, label: str = "✨ Explicar con IA") -> None:
+    """Button that asks the local LLM to explain a deterministic result."""
+    ok, msg = llm_ready()
+    cache_key = f"explain::{p.id}::{key}"
+    if st.button(label, key=f"btn_{key}", disabled=not ok, help=None if ok else msg):
+        from eddie.llm.orchestrator import Orchestrator
+
+        with st.spinner(f"{llm_model()} está analizando..."):
+            st.session_state[cache_key] = Orchestrator(p, model=llm_model()).explain(topic, payload)
+    if cache_key in st.session_state:
+        with st.container(border=True):
+            st.markdown(f"**EDDIE ({llm_model()})**")
+            st.markdown(st.session_state[cache_key])
+
+
+# ------------------------------------------------------------------ assistant chat
+def chat_panel(p: Project) -> None:
+    from eddie.llm.orchestrator import Orchestrator
+
+    st.markdown("#### 💬 Asistente EDDIE")
+    ok, msg = llm_ready()
+    if not ok:
+        st.warning(msg)
+        st.caption("La app funciona sin LLM; el asistente necesita Ollama.")
+        return
+    hist_key = f"chat::{p.id}"
+    history = st.session_state.setdefault(hist_key, [])
+    box = st.container(height=520)
+    with box:
+        if not history:
+            st.caption("Pregunta lo que quieras sobre tus datos o pídeme acciones: *“¿qué variables explican "
+                       "el abandono?”*, *“grafica age por churned”*, *“elimina customer_id”*, *“entrena los modelos”*.")
+        for i, m in enumerate(history):
+            with st.chat_message(m["role"], avatar="🧑" if m["role"] == "user" else "🤖"):
+                for j, ev in enumerate(m.get("events", [])):
+                    _render_event(p, ev, f"{i}_{j}")
+                if m["content"]:
+                    st.markdown(m["content"])
+    prompt = st.chat_input("Escribe a EDDIE…", key=f"chat_input_{p.id}")
+    if prompt:
+        history.append({"role": "user", "content": prompt})
+        with box:
+            with st.chat_message("user", avatar="🧑"):
+                st.markdown(prompt)
+            with st.chat_message("assistant", avatar="🤖"):
+                status = st.status("Pensando…", expanded=False)
+
+                def on_event(ev):
+                    if ev["status"] == "running":
+                        status.update(label=f"Ejecutando `{ev['tool']}`…")
+                        status.write(f"🔧 `{ev['tool']}` {json.dumps(ev['args'], ensure_ascii=False)[:200]}")
+
+                orch = Orchestrator(p, model=llm_model())
+                res = orch.chat([{"role": m["role"], "content": m["content"]} for m in history], on_event)
+                status.update(label=f"Listo · {len(res.events)} herramientas", state="complete")
+        reply = res.reply or (f"⚠️ Error del LLM: {res.error}" if res.error else "(sin respuesta)")
+        history.append({"role": "assistant", "content": reply, "events": res.events})
+        st.rerun()
+
+
+def _render_event(p: Project, ev: dict, key: str) -> None:
+    res = ev.get("result") or {}
+    if isinstance(res, dict) and "chart" in res:
+        render_chart(Project.load(p.id), res["chart"], key=f"chat_chart_{key}")
+    elif isinstance(res, dict) and "data" in res and isinstance(res["data"], list):
+        st.dataframe(pd.DataFrame(res["data"]), width="stretch", height=min(300, 40 + 35 * len(res["data"])))
+    with st.expander(f"🔧 {ev['tool']}", expanded=False):
+        st.json({"args": ev.get("args"), "result": res}, expanded=False)
+
+
+def with_assistant(page_fn):
+    """Lay out a page with the assistant panel on the right when enabled."""
+    def runner():
+        p = current_project()
+        if st.session_state.get("assistant_on", True) and p is not None:
+            main, side = st.columns([0.64, 0.36], gap="medium")
+            with main:
+                page_fn()
+            with side:
+                chat_panel(current_project() or p)
+        else:
+            page_fn()
+    runner.__name__ = page_fn.__name__
+    return runner
+
+
+def tool_result(name: str, p: Project, **kwargs) -> dict:
+    return tools.call(name, p, kwargs, actor="user")
+
+
+def figure_bar_h(df: pd.DataFrame, x: str, y: str, title: str = "", color: str | None = None) -> go.Figure:
+    fig = px.bar(df, x=x, y=y, orientation="h", title=title, color=color)
+    fig.update_layout(template=PLOT_TEMPLATE, height=max(260, 26 * len(df) + 80), yaxis=dict(autorange="reversed"),
+                      margin=dict(l=10, r=10, t=40, b=10))
+    return fig
