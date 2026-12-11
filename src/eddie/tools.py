@@ -306,6 +306,18 @@ def explain_model(project: Project, run_id: str = "") -> dict:
                    "diagnostics": [{k: d[k] for k in ("severity", "title", "detail")} for d in diags]})
 
 
+@tool(mutates=True)
+def set_threshold(project: Project, threshold: float, run_id: str = "", actor: str = "llm") -> dict:
+    """Set the decision threshold of a binary classifier (default: best run). Lower = more recall, higher = more precision."""
+    rid = run_id or project.best_run_id
+    if not rid:
+        return {"error": "No trained model yet"}
+    try:
+        return training.set_threshold(project, rid, threshold, actor=actor)
+    except ValueError as exc:
+        return {"error": str(exc)}
+
+
 @tool()
 def list_runs(project: Project) -> dict:
     """All trained runs of this project with their scores (for comparing attempts)."""
@@ -367,7 +379,7 @@ STEP_TOOLS: dict[str, list[str]] = {
     "features": _COMMON + ["suggest_features", "add_feature", "remove_feature", "list_insights"],
     "estrategia": _COMMON + ["recommend_strategy", "update_strategy", "train_models"],
     "entrenamiento": _COMMON + ["train_models", "finalize_model", "list_runs", "update_strategy"],
-    "explicabilidad": _COMMON + ["explain_model", "list_runs", "add_feature", "finalize_model"],
+    "explicabilidad": _COMMON + ["explain_model", "list_runs", "add_feature", "finalize_model", "set_threshold"],
     "exportar": _COMMON + ["list_runs", "explain_model"],
 }
 

@@ -88,3 +88,13 @@ def test_guided_flow_by_clicking(monkeypatch):
     from eddie.agents import training
 
     assert training.last_leaderboard(Project.load(pid))[0]["model_key"] == "ridge"
+
+
+def test_chat_persistence(churn):
+    from eddie.project import Project
+    from eddie.ui.common import load_chat, save_chat
+
+    p = Project.create("chat", churn.head(50))
+    assert load_chat(p) == []
+    save_chat(p, [{"role": "user", "content": "hola"}, {"role": "assistant", "content": "¡hola!", "events": []}])
+    assert [m["role"] for m in load_chat(p)] == ["user", "assistant"]

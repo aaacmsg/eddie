@@ -13,6 +13,8 @@
 | M4 UI | #4 | Streamlit 9-step guided flow + decision log + assistant chat panel + "explain with AI" |
 | M5 Kedro export | #5 | Standalone Kedro project (processing / training / inference), verified with `kedro run` |
 | M6 Docker + PyCaret | #6 | Python 3.11 image with PyCaret 3.3.2; PyCaret engine tests pass in the container |
+| UI polish | #8 | Fixes found by headless-browser QA, walkthrough script, screenshots |
+| Threshold + chat | #9 | Decision-threshold tuning (UI, tool, prediction, export); persistent chat history |
 
 Tests: `python -m pytest` → 27 passed locally (2 skipped: PyCaret needs Python ≤ 3.11; live LLM needs `EDDIE_LLM_TESTS=1`). In Docker: full suite 26 passed + `tests/test_pycaret.py` 2 passed (about 10 min).
 
@@ -50,13 +52,12 @@ PyCaret version: `docker compose -f docker/compose.yml up --build` (Ollama must 
 - **Visual check done with headless Chromium, not by a human.** The Chrome extension wasn't connected, so `scripts/qa_walkthrough.py` (Playwright in Docker) clicked through the whole flow, including a live chat question. I fixed what looked wrong: a clipped assistant header, numeric confusion-matrix axes, and truncated reasons on the strategy step (PR #8). Screenshots are in `docs/img/screens/`. **Please still open it yourself and tell me what feels off.**
 - PyCaret engine: tested for classification and regression compare/tune/blend/finalize plus SHAP. Not tested: time-series folds and stacking with PyCaret.
 - Large datasets (> 1M rows): statistics sample 20k rows, but training uses everything; there's no progress estimate.
-- The chat history lives only in the browser session (not persisted).
 - SHAP for SVM/KNN/ensembles uses a bounded permutation explainer (60 rows), so it's approximate.
 
 ## Suggested next steps (M8+)
 1. Human UX pass in the browser; fix whatever feels clunky.
-2. Persist chat history per project; stream LLM tokens.
-3. Threshold tuning + calibration for classifiers (cost-based decision threshold).
+2. ~~Persist chat history~~ (done, PR #9); stream LLM tokens.
+3. ~~Decision-threshold tuning~~ (done, PR #9); probability calibration and cost-based thresholds.
 4. Time-series feature helpers (lags, rolling windows) when a time column is set.
 5. Working n8n workflow + "Jev" once clarified.
 6. Optional: MLflow tracking backend in addition to SQLite.

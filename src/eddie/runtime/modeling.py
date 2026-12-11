@@ -335,6 +335,22 @@ def compute_metrics(task: str, y_true, y_pred, y_proba=None, classes=None) -> di
     return {k: round(float(v), 5) for k, v in out.items() if not math.isnan(v)}
 
 
+def threshold_curve(y_true, proba_pos, steps: int = 19) -> list[dict]:
+    """Precision / recall / F1 / share of positives predicted for a grid of decision thresholds."""
+    from sklearn import metrics as Mt
+
+    y_true = np.asarray(y_true)
+    out = []
+    for t in np.linspace(0.05, 0.95, steps):
+        pred = (np.asarray(proba_pos) >= t).astype(int)
+        out.append({"threshold": round(float(t), 3),
+                    "precision": round(float(Mt.precision_score(y_true, pred, zero_division=0)), 4),
+                    "recall": round(float(Mt.recall_score(y_true, pred, zero_division=0)), 4),
+                    "f1": round(float(Mt.f1_score(y_true, pred, zero_division=0)), 4),
+                    "positive_rate": round(float(pred.mean()), 4)})
+    return out
+
+
 # ------------------------------------------------------------------ bundle (what gets saved)
 def make_bundle(pipeline, spec: dict, classes: list | None, metrics: dict | None = None) -> dict:
     return {"pipeline": pipeline, "spec": spec, "classes": classes, "metrics": metrics or {}}
@@ -347,10 +363,14 @@ def predict(bundle: dict, df: pd.DataFrame) -> pd.DataFrame:
     out = pd.DataFrame(index=df.index)
     if spec["task"] == "classification":
         classes = bundle["classes"]
-        pred = pipe.predict(X)
+        proba = pipe.predict_proba(X) if hasattr(pipe, "predict_proba") else None
+        thr = spec.get("threshold")
+        if proba is not None and thr is not None and len(classes) == 2:
+            pred = (proba[:, 1] >= float(thr)).astype(int)  # custom decision threshold
+        else:
+            pred = pipe.predict(X)
         out["prediction"] = [classes[int(i)] for i in pred]
-        if hasattr(pipe, "predict_proba"):
-            proba = pipe.predict_proba(X)
+        if proba is not None:
             for i, c in enumerate(classes):
                 out[f"proba_{c}"] = proba[:, i]
     elif spec["task"] == "regression":

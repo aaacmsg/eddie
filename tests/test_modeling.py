@@ -95,3 +95,23 @@ def test_compare_advice():
           {"model_key": "dummy", "model_name": "D", "cv_score": 0.5}]
     adv = recommend.compare_advice(lb, "roc_auc")
     assert adv["ensemble"] and set(adv["members"]) == {"lightgbm", "logreg"}
+
+
+def test_threshold_tuning(churn_project):
+    p = churn_project
+    p.set_strategy({"engine": "native", "models": ["logreg"], "metric": "roc_auc", "cv_scheme": "stratified",
+                    "folds": 3, "holdout": 0.2})
+    run = training.finalize(p, "logreg")
+    curve = run["metrics"]["threshold_curve"]
+    assert len(curve) == 19 and 0 < run["metrics"]["best_f1_threshold"] < 1
+    # lower threshold -> recall goes up
+    assert curve[0]["recall"] >= curve[-1]["recall"]
+    res = training.set_threshold(p, run["run_id"], 0.2)
+    assert res["threshold"] == 0.2
+    assert tracking.get_run(run["run_id"])["spec"]["model"]["threshold"] == 0.2
+    bundle = joblib.load(run["artifact"])
+    X = p.data().to_pandas().head(300)
+    low = (M.predict(bundle, X)["prediction"] == "1").mean()
+    bundle["spec"]["threshold"] = 0.8
+    high = (M.predict(bundle, X)["prediction"] == "1").mean()
+    assert low > high

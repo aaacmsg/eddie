@@ -199,7 +199,13 @@ def chat_panel(p: Project) -> None:
         st.caption("La app funciona sin LLM; el asistente necesita Ollama.")
         return
     hist_key = f"chat::{p.id}"
-    history = st.session_state.setdefault(hist_key, [])
+    if hist_key not in st.session_state:
+        st.session_state[hist_key] = load_chat(p)
+    history = st.session_state[hist_key]
+    if history and st.button("🧹 Limpiar conversación", key=f"clear_chat_{p.id}"):
+        history.clear()
+        save_chat(p, history)
+        st.rerun()
     box = st.container(height=520)
     with box:
         if not history:
@@ -230,7 +236,21 @@ def chat_panel(p: Project) -> None:
                 status.update(label=f"Listo · {len(res.events)} herramientas", state="complete")
         reply = res.reply or (f"⚠️ Error del LLM: {res.error}" if res.error else "(sin respuesta)")
         history.append({"role": "assistant", "content": reply, "events": res.events})
+        save_chat(p, history)
         st.rerun()
+
+
+def load_chat(p: Project) -> list[dict]:
+    f = p.dir / "chat.json"
+    try:
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
+    except (OSError, ValueError):
+        return []
+
+
+def save_chat(p: Project, history: list[dict], keep: int = 100) -> None:
+    """Persist the conversation (last `keep` messages) next to the project."""
+    (p.dir / "chat.json").write_text(json.dumps(history[-keep:], ensure_ascii=False, default=str), encoding="utf-8")
 
 
 def _render_event(p: Project, ev: dict, key: str) -> None:

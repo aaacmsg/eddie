@@ -101,6 +101,12 @@ with sync_playwright() as p:
     nav(pg, "8 · Explicabilidad")
     settle(pg, 300)
     shot(pg, "08_explicabilidad")
+    for i, anchor in enumerate(["Umbral de decisión", "SHAP: ¿qué variables", "Diagnóstico y próximos pasos"]):
+        loc = pg.get_by_text(anchor).first
+        if loc.count():
+            loc.scroll_into_view_if_needed()
+            time.sleep(1)
+            shot(pg, f"08_{chr(98 + i)}")
 
     nav(pg, "9 · Exportar")
     click_button(pg, "Generar proyecto Kedro", 300)
