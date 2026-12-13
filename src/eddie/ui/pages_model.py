@@ -77,6 +77,16 @@ def page_estrategia():
         if p.task == "classification":
             new["fix_imbalance"] = c1.toggle("Manejo de desbalance (pesos de clase)", value=bool(current.get("fix_imbalance")))
             c1.caption(prep["imbalance_reason"])
+            cal_opts = ["none", "sigmoid", "isotonic"]
+            new["calibration"] = c1.selectbox(
+                "Calibración de probabilidades", cal_opts,
+                index=cal_opts.index(current.get("calibration") or "none"),
+                format_func={"none": "Sin calibrar", "sigmoid": "Sigmoide (Platt)",
+                             "isotonic": "Isotónica (requiere más datos)"}.get,
+                help="Hace que un 0.8 signifique ~80% de casos positivos. Útil si usarás la probabilidad "
+                     "(umbral, costos, priorización). Se aplica al modelo final.")
+            if new["calibration"] == "none":
+                new["calibration"] = None
         new["cluster_features"] = c2.number_input("Clusters como features (0 = no)", 0, 12,
                                                   int(current.get("cluster_features", 0)))
         c2.caption(prep["cluster_reason"])
@@ -279,6 +289,8 @@ def page_explicabilidad():
 
     if m.get("threshold_curve"):
         _threshold_section(p, run)
+    if m.get("calibration"):
+        _calibration_section(run, m["calibration"])
 
     st.subheader("SHAP: ¿qué variables mueven las predicciones?")
     sh = _cached_shap(rid)
@@ -322,8 +334,8 @@ def page_explicabilidad():
             if act and c2.button(act["label"], key=f"diag_{rid}_{i}", width="stretch"):
                 with st.spinner("Aplicando y re-entrenando…"):
                     try:
-                        if act["type"] == "feature_step":
-                            p.add_feature_step(act["step"], f"Diagnóstico: {d['title']}")
+                        if act["type"] in ("feature_step", "strategy"):
+                            C.apply_action(p, act, f"Diagnóstico: {d['title']}")
                         members = run["spec"].get("members")
                         new = training.finalize(p, run["model_key"], tune=act.get("tune", False), members=members)
                         st.success(f"Nueva corrida: {new['primary_metric']} holdout {run['holdout_score']} → {new['holdout_score']}")
@@ -334,6 +346,25 @@ def page_explicabilidad():
                       "top_variables": (sh or {}).get("by_column", [])[:10],
                       "diagnostics": [{k: d[k] for k in ("title", "detail")} for d in diags]}, f"shap_{rid}")
     st.page_link(st.session_state["pages"]["exportar"], label="Siguiente: exportar a producción →", icon="📦")
+
+
+def _calibration_section(run: dict, cal: dict) -> None:
+    st.subheader("Calibración de probabilidades")
+    method = (run["spec"].get("model") or {}).get("calibration")
+    st.caption("Si el modelo dice 0.7, ¿ocurre ~70% de las veces? Puntos sobre la diagonal = probabilidades "
+               "confiables. " + (f"Modelo calibrado con **{method}**." if method else "Modelo sin calibrar."))
+    c1, c2 = st.columns([0.6, 0.4])
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", line=dict(dash="dash", color="gray"),
+                             name="perfecta"))
+    fig.add_trace(go.Scatter(x=cal["prob_pred"], y=cal["prob_true"], mode="lines+markers", name="modelo",
+                             text=[f"n={n}" for n in cal["counts"]]))
+    fig.update_layout(template=C.PLOT_TEMPLATE, height=320, xaxis_title="probabilidad predicha",
+                      yaxis_title="frecuencia observada", margin=dict(l=10, r=10, t=10, b=10))
+    c1.plotly_chart(fig, width="stretch")
+    c2.metric("Brier (menor es mejor)", f"{cal['brier']:.4f}")
+    c2.metric("ECE: error de calibración", f"{cal['ece']:.3f}")
+    c2.caption("ECE < 0.05 suele ser suficiente. Si es mayor, el diagnóstico propone calibrar y re-entrenar.")
 
 
 def _threshold_section(p: Project, run: dict) -> None:

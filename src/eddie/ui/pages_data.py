@@ -14,7 +14,8 @@ from eddie.agents import features as feat_agent
 from eddie.agents import stats, target
 from eddie.agents.quality import column_kind
 from eddie.project import Project
-from eddie.runtime.features import DATETIME_PARTS, OPS, apply_steps, describe_step
+from eddie.runtime.features import (DATETIME_PARTS, OPS, ROLLING_NAMES, ROLLING_STATS, TIME_OPS, apply_steps,
+                                    describe_step)
 from eddie.ui import common as C
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "examples" / "data"
@@ -82,7 +83,7 @@ def page_ingesta():
                     st.rerun()
 
     with t_demo:
-        c1, c2 = st.columns(2)
+        c1, c2, c3 = st.columns(3)
         with c1, st.container(border=True):
             st.markdown("**Abandono de clientes** (clasificación)\n\n3 000 clientes con nulos, fechas, IDs, texto, "
                         "outliers y una columna con *fuga de datos* escondida.")
@@ -93,6 +94,11 @@ def page_ingesta():
                         "precio.")
             if st.button("Usar este ejemplo", key="demo_houses"):
                 _create_demo("house_prices.csv", "Precio de viviendas")
+        with c3, st.container(border=True):
+            st.markdown("**Ventas de tiendas** (series de tiempo)\n\n4 tiendas × 2 años de ventas diarias con "
+                        "estacionalidad, promociones y feriados.")
+            if st.button("Usar este ejemplo", key="demo_sales"):
+                _create_demo("store_sales.csv", "Ventas de tiendas")
 
     with t_proj:
         projects = Project.list_all()
@@ -128,7 +134,9 @@ def _cached_file(data: bytes, name: str) -> pl.DataFrame:
 DEMO_GOALS = {
     "customer_churn.csv": "Anticipar qué clientes van a cancelar el servicio para ofrecerles una campaña de retención",
     "house_prices.csv": "Estimar el precio de venta de una vivienda a partir de sus características",
+    "store_sales.csv": "Pronosticar las ventas diarias de cada tienda para planificar inventario y personal",
 }
+DEMO_TIME = {"store_sales.csv": "date"}
 
 
 def _create_demo(fname: str, name: str):
@@ -136,6 +144,9 @@ def _create_demo(fname: str, name: str):
     p = Project.create(name, df, {"type": "example", "name": fname})
     if fname in DEMO_GOALS:
         p.set_goal(DEMO_GOALS[fname], actor="eddie")
+    if fname in DEMO_TIME:
+        p.time_column = DEMO_TIME[fname]
+        p.save()
     C.open_project(p.id)
     st.rerun()
 
@@ -398,7 +409,7 @@ def page_features():
 
     t_sug, t_build, t_sql, t_steps = st.tabs(["✨ Sugeridas", "🧱 Constructor", "🧮 Expresión SQL", "📜 Pasos aplicados"])
     with t_sug:
-        sug = feat_agent.suggest(df, p.target, p.task, p.feature_steps)
+        sug = feat_agent.suggest(df, p.target, p.task, p.feature_steps, time_column=p.time_column)
         if not sug:
             st.success("No hay más sugerencias por ahora.")
         from eddie.llm import advisor
@@ -432,7 +443,8 @@ def page_features():
     with t_build:
         ops = [o for o in OPS if o not in ("sql_expr",)]
         op = st.selectbox("Operación", ops, format_func=lambda o: f"{o} · {OPS[o][1]}")
-        cols = [c for c in df.columns if c != p.target]
+        # past values of the target are legitimate inputs for lag/rolling (they only look backwards)
+        cols = [c for c in df.columns if c != p.target or op in ("lag", "rolling")]
         step: dict = {"op": op}
         req = OPS[op][0]
         if "columns" in req:
@@ -454,8 +466,28 @@ def page_features():
             step["edges"] = [float(x) for x in st.text_input("Cortes (separados por coma)", "0,10,100").split(",") if x.strip()]
         if op == "filter_rows":
             step["condition"] = st.text_input("Condición SQL", "age >= 18")
+        if op in TIME_OPS:
+            dts = [c for c in df.columns if df.schema[c].is_temporal() or c == p.time_column]
+            order_opts = dts or list(df.columns)
+            c1, c2, c3 = st.columns(3)
+            step["order_by"] = c1.selectbox("Ordenar por", order_opts,
+                                            index=order_opts.index(p.time_column) if p.time_column in order_opts else 0)
+            ent = feat_agent.entity_column(df, step["order_by"])
+            grp_opts = ["(ninguno)"] + [c for c in df.columns if c != step["order_by"]]
+            g = c2.selectbox("Por grupo (serie)", grp_opts, index=grp_opts.index(ent) if ent in grp_opts else 0,
+                             help="Si hay varias series (tiendas, sensores, clientes), calcula dentro de cada una.")
+            if g != "(ninguno)":
+                step["group_by"] = g
+            if op == "rolling":
+                step["window"] = int(c3.number_input("Ventana (filas previas)", 2, 365, 7))
+                step["stat"] = st.selectbox("Estadístico", list(ROLLING_STATS),
+                                            format_func=lambda s: ROLLING_NAMES[s])
+            else:
+                step["periods"] = int(c3.number_input("Períodos atrás", 1, 365, 1))
+            st.caption("Usa solo filas anteriores. En inferencia, el lote debe incluir el historial reciente de "
+                       "cada serie.")
         if op not in ("drop", "filter_rows", "fill_null", "cast_categorical", "cast_numeric", "parse_datetime",
-                      "datetime_parts", "clip"):
+                      "datetime_parts", "clip", *TIME_OPS):
             step["name"] = st.text_input("Nombre de la nueva columna (opcional)") or None
             if not step["name"]:
                 step.pop("name")

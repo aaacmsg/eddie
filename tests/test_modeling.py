@@ -5,6 +5,7 @@ from eddie import tracking
 from eddie.agents import explain, features, recommend, training
 from eddie.project import Project
 from eddie.runtime import modeling as M
+from tests.conftest import DATA
 
 CHURN_STEPS = [
     {"op": "drop", "columns": ["customer_id", "country", "cancellation_reason", "agent_notes"]},
@@ -115,3 +116,72 @@ def test_threshold_tuning(churn_project):
     bundle["spec"]["threshold"] = 0.8
     high = (M.predict(bundle, X)["prediction"] == "1").mean()
     assert low > high
+
+
+def test_time_series_ops_use_only_previous_rows():
+    import polars as pl
+
+    from eddie.runtime.features import apply_steps
+
+    df = pl.DataFrame({"t": [3, 1, 2, 1, 2, 3], "g": ["a", "a", "a", "b", "b", "b"],
+                       "y": [30.0, 10, 20, 1, 2, 3]})
+    out = apply_steps(df, [
+        {"op": "lag", "column": "y", "order_by": "t", "group_by": "g"},
+        {"op": "rolling", "column": "y", "order_by": "t", "window": 2, "group_by": "g"},
+        {"op": "diff", "column": "y", "order_by": "t", "group_by": "g"},
+    ])
+    assert out["t"].to_list() == [3, 1, 2, 1, 2, 3]  # original order restored
+    assert out["y_lag1"].to_list() == [20.0, None, 10.0, None, 1.0, 2.0]
+    assert out["y_roll2_mean"].to_list() == [15.0, None, None, None, None, 1.5]  # excludes current row
+    assert out["y_diff1"].to_list() == [10.0, None, 10.0, None, 1.0, 1.0]
+
+
+def test_time_series_suggestions_and_training():
+    from eddie.ingest import load_file
+
+    df = load_file(DATA / "store_sales.csv")
+    assert features.entity_column(df, "date") == "store"
+    sug = features.suggest(df, "sales", "regression", [], time_column="date")
+    ops = [s["step"]["op"] for s in sug]
+    assert ops[:3] == ["lag", "rolling", "lag"] and all(s["step"].get("group_by") == "store" for s in sug[:3])
+    date_step = next(s["step"] for s in sug if s["step"]["op"] == "datetime_parts")
+    assert date_step["drop_original"] is False  # the time column must survive for time-ordered validation
+
+    p = Project.create("ventas", df.filter(df["store"].is_in(["norte", "sur"])))
+    p.time_column = "date"
+    p.set_target("sales", "regression")
+    for s in sug:
+        p.add_feature_step(s["step"])  # lag/rolling of the target are allowed (past rows only)
+    with pytest.raises(ValueError):
+        p.add_feature_step({"op": "diff", "column": "sales", "order_by": "date"})  # uses the current target
+    rec = recommend.recommend(p.data(), p.target, p.task, p.time_column)
+    st = recommend.default_strategy(rec)
+    assert st["cv_scheme"] == "timeseries"
+    st.update({"models": ["linear", "lightgbm"], "folds": 3, "tune_iter": 2})
+    p.set_strategy(st)
+    lb = training.compare(p)
+    assert all(r["error"] is None for r in lb)
+
+
+def test_calibration(churn_project):
+    import numpy as np
+    from sklearn.calibration import CalibratedClassifierCV
+
+    rng = np.random.default_rng(0)
+    p_ = rng.random(4000)
+    good = M.calibration_summary(rng.random(4000) < p_, p_)
+    bad = M.calibration_summary(rng.random(4000) < p_, np.clip(p_ * 0.4 + 0.5, 0, 1))
+    assert good["ece"] < 0.03 < bad["ece"] and good["brier"] < bad["brier"]
+
+    st = {"engine": "native", "models": ["rf"], "metric": "roc_auc", "cv_scheme": "stratified", "folds": 3,
+          "holdout": 0.25, "fix_imbalance": True, "cluster_features": 0, "tune_iter": 2, "ignore_features": []}
+    churn_project.set_strategy(st)
+    raw = training.finalize(churn_project, "rf", tune=False)
+    churn_project.set_strategy(dict(st, calibration="sigmoid"))
+    cal = training.finalize(churn_project, "rf", tune=True)
+    assert isinstance(training.load_bundle(tracking.get_run(cal["run_id"]))["pipeline"].named_steps["model"],
+                      CalibratedClassifierCV)
+    assert cal["metrics"]["calibration"]["ece"] < raw["metrics"]["calibration"]["ece"]
+    ids = [d["id"] for d in explain.diagnostics(raw["run_id"])]
+    assert "uncalibrated" in ids
+    assert "uncalibrated" not in [d["id"] for d in explain.diagnostics(cal["run_id"])]

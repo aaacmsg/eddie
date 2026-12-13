@@ -14,8 +14,24 @@ _TOTAL = re.compile(r"(total|sum_|_sum|acumulad)", re.I)
 _COUNT = re.compile(r"(tenure|months|count|qty|quantity|visits|orders|antig|meses)", re.I)
 
 
+def entity_column(df: pl.DataFrame, time_column: str) -> str | None:
+    """Column that identifies each series when the time column repeats (e.g. store, sensor, customer):
+    the low-cardinality column whose (time, column) pairs are unique."""
+    if time_column not in df.columns or df[time_column].n_unique() == df.height:
+        return None
+    best = None
+    for c in df.columns:
+        if c == time_column or df.schema[c] not in (pl.String, pl.Categorical, pl.Int64, pl.Int32):
+            continue
+        n = df[c].n_unique()
+        if 1 < n <= max(50, df.height // 20) and df.select([time_column, c]).is_unique().all():
+            if best is None or n < best[1]:
+                best = (c, n)
+    return best[0] if best else None
+
+
 def suggest(df: pl.DataFrame, target: str | None = None, task: str | None = None,
-            existing: list[dict] | None = None) -> list[dict]:
+            existing: list[dict] | None = None, time_column: str | None = None) -> list[dict]:
     """Return [{step, reason, priority, description}] sorted by priority (higher first)."""
     existing = existing or []
     already = {repr(sorted(s.items())) for s in existing}
@@ -40,8 +56,10 @@ def suggest(df: pl.DataFrame, target: str | None = None, task: str | None = None
         if c == target:
             continue
         if p["kind"] == "datetime":
-            add({"op": "datetime_parts", "column": c, "parts": ["year", "month", "dayofweek", "is_weekend"]},
-                "Los modelos no usan fechas crudas; sus componentes capturan estacionalidad.", 80)
+            step = {"op": "datetime_parts", "column": c, "parts": ["year", "month", "dayofweek", "is_weekend"]}
+            if c == time_column:
+                step["drop_original"] = False  # keep it: validation orders rows by the time column
+            add(step, "Los modelos no usan fechas crudas; sus componentes capturan estacionalidad.", 80)
         elif p["kind"] == "text":
             add({"op": "text_length", "column": c}, "Resume el texto libre en una señal numérica simple.", 40)
         if 5 <= p["null_pct"] < 60 and p["kind"] in ("numeric", "categorical", "boolean"):
@@ -74,6 +92,19 @@ def suggest(df: pl.DataFrame, target: str | None = None, task: str | None = None
             add({"op": "product", "a": a, "b": b},
                 f"Interacción entre las 2 variables numéricas más asociadas al objetivo ({a}, {b}).", 35)
 
+    if time_column and time_column in df.columns and target and task == "regression":
+        ent = entity_column(df, time_column)
+        by = {"group_by": ent} if ent else {}
+        per = f" por cada {ent}" if ent else ""
+        n_series = df[ent].n_unique() if ent else 1
+        window = 7 if df.height / n_series >= 60 else 3
+        # priorities above datetime_parts so they run while the time column is still present
+        add({"op": "lag", "column": target, "order_by": time_column, "periods": 1, **by},
+            f"Serie temporal: el valor anterior del objetivo{per} suele ser el mejor predictor.", 88)
+        add({"op": "rolling", "column": target, "order_by": time_column, "window": window, "stat": "mean", **by},
+            f"Nivel reciente: media de las {window} observaciones previas del objetivo{per} (sin usar la actual).", 86)
+        add({"op": "lag", "column": target, "order_by": time_column, "periods": window, **by},
+            f"Estacionalidad: valor de hace {window} períodos{per}.", 84)
     out.sort(key=lambda d: -d["priority"])
     return out
 

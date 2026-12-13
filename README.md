@@ -22,10 +22,10 @@ Plataforma inteligente y multiagente, **100 % local**, que guía al usuario desd
 | 2. Objetivo | Sugiere la variable objetivo y el tipo de problema (clasificación / regresión / clustering) y explica por qué |
 | 3. EDA | Calidad de datos, distribuciones, percentiles, normalidad, outliers (IQR, z-score, Isolation Forest), correlaciones |
 | 4. Insights | Hallazgos **ordenados por importancia** (fuga de datos, desbalance, nulos, ...) con acción sugerida aplicable en un clic |
-| 5. Feature engineering | Features sugeridas y manuales (fechas, log, indicadores de nulos, ratios, expresiones SQL), declarativas y reproducibles |
-| 6. Estrategia | Algoritmos recomendados, esquema de validación, métrica, desbalance, ensambles, clusters como features |
+| 5. Feature engineering | Features sugeridas y manuales (fechas, log, indicadores de nulos, ratios, expresiones SQL; **series de tiempo**: lags, medias móviles y diferencias por serie), declarativas y reproducibles |
+| 6. Estrategia | Algoritmos recomendados, esquema de validación, métrica, desbalance, **calibración de probabilidades**, ensambles, clusters como features |
 | 7. Entrenamiento | Leaderboard con validación cruzada, tuning, blend/stack, holdout, historial de corridas |
-| 8. Explicabilidad | SHAP, matriz de confusión, ROC, residuos y diagnósticos con "aplicar y re-entrenar" |
+| 8. Explicabilidad | SHAP, matriz de confusión, ROC, umbral de decisión, curva de calibración, residuos y diagnósticos con "aplicar y re-entrenar" |
 | 9. Exportar | Proyecto **Kedro** listo para producción, modelo `.joblib` y reporte Markdown |
 
 En cada paso hay un **asistente (Qwen vía Ollama)** que responde preguntas, consulta los datos, dibuja gráficos y ejecuta herramientas. Todo queda en el **registro de decisiones**.

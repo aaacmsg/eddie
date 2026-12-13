@@ -145,7 +145,10 @@ class Project:
 
     def add_feature_step(self, step: dict, rationale: str = "", actor: str = "user") -> pl.DataFrame:
         validate_step(step)
-        if self.target and (step.get("column") == self.target or self.target in step.get("columns", [])):
+        # lag/rolling of the target create a new column from *previous* rows only: allowed
+        reads_past_only = step.get("op") in ("lag", "rolling")
+        if self.target and ((step.get("column") == self.target and not reads_past_only)
+                            or self.target in step.get("columns", [])):
             raise ValueError("Feature steps cannot modify or drop the target column")
         candidate = self.feature_steps + [step]
         out = apply_steps(self.raw(), candidate)  # raises if the step is invalid on this data

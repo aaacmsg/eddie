@@ -36,7 +36,17 @@ OPS: dict[str, tuple[tuple[str, ...], str]] = {
     "bin": (("column", "edges"), "Discretizar {column} en {edges}"),
     "sql_expr": (("expression", "name"), "{name} = {expression}"),
     "filter_rows": (("condition",), "Filtrar filas donde {condition} (solo entrenamiento)"),
+    # time series: rows are ordered by `order_by` (and grouped by `group_by`, e.g. store or customer).
+    # They only look at previous rows, so they never use the current value of the column.
+    "lag": (("column", "order_by"), "{column} de {periods} período(s) atrás (orden: {order_by}{by})"),
+    "rolling": (("column", "order_by", "window"),
+                "{stat_name} móvil de {column} en las {window} filas previas (orden: {order_by}{by})"),
+    "diff": (("column", "order_by"), "Cambio de {column} vs {periods} período(s) atrás (orden: {order_by}{by})"),
 }
+
+ROLLING_STATS = ("mean", "std", "min", "max", "sum")
+ROLLING_NAMES = {"mean": "Media", "std": "Desviación", "min": "Mínimo", "max": "Máximo", "sum": "Suma"}
+TIME_OPS = ("lag", "rolling", "diff")
 
 
 class FeatureStepError(ValueError):
@@ -52,6 +62,8 @@ def validate_step(step: dict) -> dict:
     missing = [k for k in OPS[op][0] if k not in step or step[k] in (None, "", [])]
     if missing:
         raise FeatureStepError(f"Op '{op}' requires {missing}")
+    if op in TIME_OPS and op != "lag" and step.get("stat", "mean") not in ROLLING_STATS:
+        raise FeatureStepError(f"Unknown rolling stat '{step.get('stat')}'; valid: {ROLLING_STATS}")
     if op == "datetime_parts":
         bad = [p for p in step.get("parts", []) if p not in DATETIME_PARTS]
         if bad:
@@ -62,8 +74,12 @@ def validate_step(step: dict) -> dict:
 def describe_step(step: dict) -> str:
     op = step.get("op", "?")
     tmpl = OPS.get(op, ((), op))[1]
-    vals: dict[str, Any] = {"lower": None, "upper": None, "parts": list(DATETIME_PARTS[:5])}
+    vals: dict[str, Any] = {"lower": None, "upper": None, "parts": list(DATETIME_PARTS[:5]), "periods": 1,
+                            "stat": "mean"}
     vals.update(step)
+    vals["stat_name"] = ROLLING_NAMES.get(vals["stat"], vals["stat"])
+    g = step.get("group_by")
+    vals["by"] = f", por {', '.join(g) if isinstance(g, list) else g}" if g else ""
     try:
         return tmpl.format(**vals)
     except (KeyError, IndexError):
@@ -81,7 +97,23 @@ def output_name(step: dict) -> str | None:
         "ratio": f"{a}_per_{b}", "product": f"{a}_x_{b}", "difference": f"{a}_minus_{b}",
         "sum": f"{a}_plus_{b}", "missing_indicator": f"{c}_is_missing",
         "text_length": f"{c}_len", "bin": f"{c}_bin",
+        "lag": f"{c}_lag{step.get('periods', 1)}", "diff": f"{c}_diff{step.get('periods', 1)}",
+        "rolling": f"{c}_roll{step.get('window')}_{step.get('stat', 'mean')}",
     }.get(op)
+
+
+def _over_time(df: pl.DataFrame, step: dict, expr: pl.Expr, name: str) -> pl.DataFrame:
+    """Evaluate `expr` with rows sorted by order_by (within group_by), then restore the original order."""
+    order = step["order_by"]
+    groups = step.get("group_by") or []
+    groups = [groups] if isinstance(groups, str) else list(groups)
+    for c in [order, *groups]:
+        if c not in df.columns:
+            raise FeatureStepError(f"Column '{c}' not found")
+    idx = "__eddie_row__"
+    out = df.with_row_index(idx).sort([*groups, order, idx])
+    out = out.with_columns((expr.over(groups) if groups else expr).alias(name))
+    return out.sort(idx).drop(idx)
 
 
 def _to_datetime(s: pl.Series | pl.Expr, dtype: pl.DataType | None) -> pl.Expr:
@@ -99,6 +131,9 @@ def apply_step(df: pl.DataFrame, step: dict, mode: str = "train") -> pl.DataFram
     name = output_name(step)
     col = step.get("column")
     if col is not None and col not in df.columns:
+        if op in TIME_OPS:
+            raise FeatureStepError(f"Column '{col}' not found: '{op}' needs the recent history of '{col}' in "
+                                   f"the batch (for forecasting, include past rows and leave it empty in new rows)")
         raise FeatureStepError(f"Column '{col}' not found")
     for k in ("a", "b"):
         if step.get(k) is not None and step[k] not in df.columns:
@@ -161,6 +196,19 @@ def apply_step(df: pl.DataFrame, step: dict, mode: str = "train") -> pl.DataFram
         except Exception as exc:  # polars raises several exception types
             raise FeatureStepError(f"Invalid SQL expression: {exc}") from exc
         return df.with_columns(e.alias(step["name"]))
+    if op in TIME_OPS:
+        n = int(step.get("periods", 1))
+        x = num(col)
+        if op == "lag":
+            e = x.shift(n)
+        elif op == "diff":
+            e = x - x.shift(n)
+        else:
+            w = int(step["window"])
+            prev = x.shift(1)  # previous rows only: the current value would leak
+            e = {"mean": prev.rolling_mean(w), "std": prev.rolling_std(w), "min": prev.rolling_min(w),
+                 "max": prev.rolling_max(w), "sum": prev.rolling_sum(w)}[step.get("stat", "mean")]
+        return _over_time(df, step, e, name)
     if op == "filter_rows":
         if mode != "train":
             return df

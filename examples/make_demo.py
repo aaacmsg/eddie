@@ -62,8 +62,34 @@ def houses(n: int = 1500, seed: int = 11) -> pl.DataFrame:
                          "distance_center_km": np.round(rng.gamma(2, 4, n), 1), "price": price})
 
 
+def store_sales(days: int = 730, seed: int = 5) -> pl.DataFrame:
+    """Daily sales of 4 stores: weekly + yearly seasonality, promotions, holidays and persistent
+    (autocorrelated) demand shocks, so yesterday's sales carry real signal (lag/rolling features)."""
+    from datetime import date, timedelta
+
+    rng = np.random.default_rng(seed)
+    start = date(2024, 1, 1)
+    rows = []
+    for store, base in (("norte", 1200.0), ("sur", 900.0), ("centro", 1600.0), ("costa", 700.0)):
+        shock = 0.0
+        for d in range(days):
+            day = start + timedelta(days=d)
+            dow = day.weekday()
+            promo = int(rng.random() < 0.15)
+            holiday = int((day.month, day.day) in {(1, 1), (5, 1), (9, 16), (11, 2), (12, 25)})
+            temp = 22 + 8 * np.sin(2 * np.pi * (d - 100) / 365) + rng.normal(0, 2.5)
+            shock = 0.85 * shock + rng.normal(0, 0.06)  # AR(1): demand regimes persist for weeks
+            mult = (1 + [0.0, -0.05, -0.03, 0.02, 0.15, 0.35, 0.25][dow] + 0.12 * np.sin(2 * np.pi * d / 365)
+                    + 0.25 * promo - 0.4 * holiday + shock)
+            sales = max(0.0, base * mult + rng.normal(0, 40))
+            rows.append({"date": day.isoformat(), "store": store, "promo": promo, "holiday": holiday,
+                         "temperature": round(float(temp), 1), "sales": round(sales, 2)})
+    return pl.DataFrame(rows)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     churn().write_csv(OUT / "customer_churn.csv")
     houses().write_csv(OUT / "house_prices.csv")
+    store_sales().write_csv(OUT / "store_sales.csv")
     print("written", list(OUT.iterdir()))
