@@ -18,7 +18,7 @@ import os
 import time
 from dataclasses import dataclass, field
 
-from eddie.config import LLM_MODEL, OLLAMA_HOST
+from eddie.config import LLM_KEEP_ALIVE, LLM_MODEL, LLM_OPTIONS, OLLAMA_HOST
 
 JEV_URL = os.environ.get("TYPESAFE_API_URL", "https://api.typesafe.ai/v1/systemone")
 JEV_MODEL = os.environ.get("EDDIE_JEV_MODEL", "jev-latest")
@@ -131,7 +131,8 @@ def ask_local(state, questions: dict, model: str = LLM_MODEL, host: str | None =
     answers = {}
     for name, q in questions.items():
         resp = client.chat(model=model, messages=[{"role": "user", "content": _local_prompt(state, q)}],
-                           format=_local_schema(q), options={"temperature": 0})
+                           format=_local_schema(q), options={**LLM_OPTIONS, "temperature": 0},
+                           keep_alive=LLM_KEEP_ALIVE)
         out = json.loads(resp.message.content or "{}")
         a, conf = out.get("answer"), min(max(float(out.get("confidence", 0.5)), 0.0), 1.0)
         if q["type"] == "noul":

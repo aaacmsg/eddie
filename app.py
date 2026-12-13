@@ -67,6 +67,8 @@ with st.sidebar:
                  if st.session_state.get("llm_model", LLM_MODEL) in models else 0, key="llm_model")
     ok, msg = C.llm_ready()
     st.caption(("🟢 " if ok else "🔴 ") + msg)
+    if ok and st.session_state.get("assistant_on", True):
+        C.warm_up(C.llm_model())
     from eddie.llm.decide import jev_key
 
     has_jev = bool(jev_key())

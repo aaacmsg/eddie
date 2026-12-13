@@ -169,6 +169,17 @@ def llm_ready() -> tuple[bool, str]:
     return st.session_state["llm_status"]
 
 
+@st.cache_resource(show_spinner=False)
+def warm_up(model: str) -> bool:
+    """Load the model into Ollama's memory in the background, once per model per server process."""
+    import threading
+
+    from eddie.llm.orchestrator import warm_up as _warm
+
+    threading.Thread(target=_warm, args=(model,), daemon=True).start()
+    return True
+
+
 def llm_model() -> str:
     return st.session_state.get("llm_model", LLM_MODEL)
 
@@ -180,8 +191,14 @@ def explain_button(p: Project, topic: str, payload, key: str, label: str = "✨ 
     if st.button(label, key=f"btn_{key}", disabled=not ok, help=None if ok else msg):
         from eddie.llm.orchestrator import Orchestrator
 
-        with st.spinner(f"{llm_model()} está analizando..."):
-            st.session_state[cache_key] = Orchestrator(p, model=llm_model()).explain(topic, payload)
+        with st.container(border=True):
+            st.markdown(f"**EDDIE ({llm_model()})**")
+            live = st.empty()
+            live.caption(f"{llm_model()} está analizando…")
+            st.session_state[cache_key] = Orchestrator(p, model=llm_model()).explain(
+                topic, payload, on_text=lambda t: live.markdown(t + " ▌"))
+            live.markdown(st.session_state[cache_key])
+        return
     if cache_key in st.session_state:
         with st.container(border=True):
             st.markdown(f"**EDDIE ({llm_model()})**")
@@ -227,6 +244,7 @@ def chat_panel(p: Project) -> None:
                 st.markdown(prompt)
             with st.chat_message("assistant", avatar="🤖"):
                 status = st.status("Pensando…", expanded=False)
+                live = st.empty()
 
                 def on_event(ev):
                     if ev["status"] == "running":
@@ -235,7 +253,8 @@ def chat_panel(p: Project) -> None:
 
                 orch = Orchestrator(p, model=llm_model(),
                                     decisions="auto" if st.session_state.get("jev_on", True) else "off")
-                res = orch.chat([{"role": m["role"], "content": m["content"]} for m in history], on_event)
+                res = orch.chat([{"role": m["role"], "content": m["content"]} for m in history], on_event,
+                                on_text=lambda t: live.markdown(t + " ▌"))
                 status.update(label=f"Listo · {len(res.events)} herramientas", state="complete")
         reply = res.reply or (f"⚠️ Error del LLM: {res.error}" if res.error else "(sin respuesta)")
         history.append({"role": "assistant", "content": reply, "events": res.events, "route": res.route})

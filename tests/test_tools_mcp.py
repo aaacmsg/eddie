@@ -87,3 +87,31 @@ def test_fast_path_set_target(project):
         "set_target", {"column": "churned", "task": "classification",
                        "reason": "Pedido explícito del usuario: Fija churned como variable objetivo"})
     assert o._fast_path("¿qué variable objetivo me recomiendas?") is None
+
+
+def test_streaming_hides_json_and_collects_tool_calls(project, monkeypatch):
+    from types import SimpleNamespace as NS
+
+    def chunks(parts, calls=None):
+        out = [NS(message=NS(content=p, tool_calls=None)) for p in parts]
+        if calls:
+            out.append(NS(message=NS(content="", tool_calls=calls)))
+        return iter(out)
+
+    rounds = iter([
+        chunks(["", '{"name": "x"'], [NS(function=NS(name="dataset_overview", arguments={}))]),
+        chunks(["Hola", ", el dataset", " tiene 800 filas."]),
+    ])
+
+    class FakeClient:
+        def chat(self, **kw):
+            assert kw["stream"] and kw["keep_alive"] and kw["options"]["num_ctx"]
+            return next(rounds)
+
+    monkeypatch.setattr(orchestrator, "_client", lambda host=None: FakeClient())
+    seen = []
+    res = orchestrator.Orchestrator(project, decisions="off").chat(
+        [{"role": "user", "content": "resume el dataset"}], on_text=seen.append)
+    assert [e["tool"] for e in res.events] == ["dataset_overview"]
+    assert res.reply == "Hola, el dataset tiene 800 filas."
+    assert seen == ["Hola", "Hola, el dataset", "Hola, el dataset tiene 800 filas."]  # no JSON shown
