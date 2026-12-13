@@ -39,6 +39,11 @@ def nav(pg, label):
     settle(pg)
 
 
+def section(pg, label):
+    """EDA sections are a segmented control (only the chosen one is computed)."""
+    pg.locator('[data-testid="stButtonGroup"] button', has_text=label.split(" ", 1)[-1]).first.click()
+
+
 def click_button(pg, name, timeout=600):
     pg.get_by_role("button", name=name).first.click()
     settle(pg, timeout)
@@ -65,17 +70,17 @@ with sync_playwright() as p:
     for tab, name in [("📋 Dataset", "dataset"), ("🔬 Columna", "columna"), ("🧮 Grupos", "grupos"),
                       ("📍 Outliers", "outliers"), ("🧩 Segmentos", "segmentos"), ("🧹 Limpieza", "limpieza"),
                       ("🎯 Objetivo", "objetivo")]:
-        pg.get_by_role("tab", name=tab).first.click()
+        section(pg, tab)
         settle(pg, 300)
         shot(pg, f"03_eda_{name}")
     # pin two analyses and answer one cleaning recommendation, then look at the board
-    pg.get_by_role("tab", name="📍 Outliers").first.click()
+    section(pg, "📍 Outliers")
     settle(pg)
     click_button(pg, "📌 Fijar en el tablero")
-    pg.get_by_role("tab", name="🧹 Limpieza").first.click()
+    section(pg, "🧹 Limpieza")
     settle(pg)
     click_button(pg, "✅ Sí, aplicar")
-    pg.get_by_role("tab", name="📌 Tablero").first.click()
+    section(pg, "📌 Tablero")
     settle(pg, 300)
     shot(pg, "03_eda_tablero_lleno")
 

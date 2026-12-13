@@ -125,9 +125,9 @@ def _local_prompt(state, q: dict) -> str:
 
 
 def ask_local(state, questions: dict, model: str = LLM_MODEL, host: str | None = None) -> dict:
-    import ollama
+    from eddie.llm.orchestrator import _client
 
-    client = ollama.Client(host=host or OLLAMA_HOST)
+    client = _client(host)
     answers = {}
     for name, q in questions.items():
         resp = client.chat(model=model, messages=[{"role": "user", "content": _local_prompt(state, q)}],

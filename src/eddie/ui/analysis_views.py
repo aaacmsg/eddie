@@ -63,6 +63,7 @@ def pin_button(p: Project, kind: str, params: dict, title: str, key: str) -> Non
     if st.button("📌 Fijar en el tablero", key=f"pin_{key}", help="Mantener este análisis visible en el tablero"):
         p.add_analysis({"kind": kind, "params": params, "title": title, "step": "eda"})
         st.toast(f"Fijado: {title}", icon="📌")
+        st.rerun(scope="fragment")  # refresh the board counter without redrawing the whole page
 
 
 # ------------------------------------------------------------------ views
@@ -178,12 +179,12 @@ def view_outliers(p: Project, key: str) -> None:
     c1, c2 = st.columns(2)
     c1.plotly_chart(_fig(px.bar(cols, x="pct", y="column", orientation="h", title="% de outliers por columna (IQR)",
                                 color="relación con objetivo" if "relación con objetivo" in cols else None,
-                                color_discrete_map={"sí": "#b8502a", "no": "#2e7d32", "—": "#b5a68a"})
+                                color_discrete_map={"sí": "#e0604a", "no": "#3fa63a", "—": "#8a7a6a"})
                          .update_layout(yaxis=dict(autorange="reversed"))), width="stretch", key=f"op_{key}")
     co = r["co_occurrence"]
     if len(co["columns"]) >= 2:
         c2.plotly_chart(_fig(px.imshow(co["jaccard"], x=co["columns"], y=co["columns"], zmin=0, zmax=1,
-                                       color_continuous_scale="Greens", text_auto=".2f",
+                                       color_continuous_scale=C.SEQ, text_auto=".2f",
                                        title="¿Ocurren en las mismas filas? (Jaccard)")), width="stretch",
                         key=f"oc_{key}")
     if r["related_pairs"]:
@@ -208,7 +209,7 @@ def view_segments(p: Project, k: int | None, key: str) -> None:
                                     title=f"Segmentos en 2D (PCA, {100 * sum(ev):.0f}% de la varianza)")),
                     width="stretch", key=f"sp_{key}")
     z = pd.DataFrame([pr["z"] for pr in r["profiles"]], index=[f"seg {pr['segment']}" for pr in r["profiles"]])
-    c2.plotly_chart(_fig(px.imshow(z, color_continuous_scale="BrBG", zmin=-1.5, zmax=1.5, text_auto=".1f",
+    c2.plotly_chart(_fig(px.imshow(z, color_continuous_scale=C.DIV, zmin=-1.5, zmax=1.5, text_auto=".1f",
                                    title="Perfil: desviación vs promedio (z)")), width="stretch", key=f"sz_{key}")
     rows = [{"segmento": pr["segment"], "filas": pr["n"], "%": pr["pct"], "rasgos": ", ".join(pr["traits"]),
              **({f"objetivo ({'tasa' if r['target_kind'] == 'classification' else 'media'})": pr["target"]}
@@ -284,7 +285,7 @@ def view_correlations(p: Project, method: str, key: str) -> None:
     if len(corr["columns"]) < 2:
         st.caption("Se necesitan al menos 2 columnas numéricas.")
         return
-    fig = px.imshow(corr["matrix"], x=corr["columns"], y=corr["columns"], color_continuous_scale="BrBG",
+    fig = px.imshow(corr["matrix"], x=corr["columns"], y=corr["columns"], color_continuous_scale=C.DIV,
                     zmin=-1, zmax=1, text_auto=".2f" if len(corr["columns"]) <= 15 else False)
     st.plotly_chart(_fig(fig, 520), width="stretch", key=f"corr_{key}")
     st.dataframe(pd.DataFrame(corr["top_pairs"][:10]), width="stretch", hide_index=True)

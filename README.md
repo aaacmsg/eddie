@@ -40,7 +40,7 @@ En cada paso hay un **asistente (Qwen vía Ollama)** que responde preguntas, con
 
 ## Diseño
 
-Tema "bosque": madera de roble en la barra lateral, franja de pasto, fondo pergamino y una paleta de gráficos terrosa validada para daltonismo (`.streamlit/config.toml`).
+Tema oscuro "nogal": fondos café profundo, acentos verdes intensos, texto blanco en tipografía sans moderna y animaciones suaves (entrada de contenido, tarjetas que se elevan, botones con brillo). La paleta de gráficos está validada para daltonismo sobre el fondo oscuro (`.streamlit/config.toml`, plantilla Plotly `eddie_dark`). Las secciones del EDA se calculan solo al abrirlas y el chat se re-ejecuta por separado, así que interactuar no recarga la página.
 
 ## Inicio rápido
 

@@ -1,31 +1,36 @@
-# EDDIE look: warm parchment, oak sidebar, grass-green accents.
-# Chart palette validated for color-vision deficiency (adjacent ΔE ≥ 9) with the dataviz checks.
+# EDDIE look: deep walnut surfaces, bold green accents, white text, modern sans.
+# Chart palette validated on the dark surface (#2a1d14) with the dataviz checks:
+# lightness band, chroma, adjacent CVD dE >= 11.7, normal-vision dE >= 21.6, contrast >= 3:1.
 [theme]
-base = "light"
-primaryColor = "#3d7a35"
-backgroundColor = "#f8f3e6"
-secondaryBackgroundColor = "#ede2c8"
-textColor = "#3a2a1a"
-linkColor = "#2e6b2a"
-borderColor = "#d6c4a0"
-dataframeBorderColor = "#e0d2b4"
-dataframeHeaderBackgroundColor = "#eadfc5"
+base = "dark"
+primaryColor = "#4cbb3f"
+backgroundColor = "#2a1d14"
+secondaryBackgroundColor = "#3a2a1e"
+textColor = "#f6f1ea"
+linkColor = "#7ed36a"
+borderColor = "#4d3a2a"
+dataframeBorderColor = "#4d3a2a"
+dataframeHeaderBackgroundColor = "#352619"
 showWidgetBorder = true
-baseRadius = "0.6rem"
-headingFont = "Georgia, 'Palatino Linotype', 'Book Antiqua', serif"
-greenColor = "#3d7a35"
-blueColor = "#2f7280"
-yellowColor = "#b7791f"
-orangeColor = "#c0622b"
-redColor = "#a83a26"
-violetColor = "#7d4f8a"
-grayColor = "#7a6d5a"
-chartCategoricalColors = ["#2e7d32", "#c8860d", "#00809e", "#b8502a", "#3f66c9", "#7a9a10", "#9b4f96", "#93520f"]
-chartSequentialColors = ["#f1f4e4", "#dce9c4", "#c2dba0", "#a5ca7c", "#86b75c", "#68a143", "#4e8a33", "#3a7228", "#295a1f", "#1a4215"]
-chartDivergingColors = ["#7a4413", "#a8682a", "#cf9a5b", "#e9cfa3", "#efe9dc", "#b7ddd3", "#6fb8a7", "#2f8f80", "#0f6b5e", "#06453c"]
+baseRadius = "0.75rem"
+buttonRadius = "0.6rem"
+font = "'Segoe UI Variable Text', 'Segoe UI', Inter, system-ui, -apple-system, Roboto, sans-serif"
+headingFont = "'Segoe UI Variable Display', 'Segoe UI', Inter, system-ui, -apple-system, Roboto, sans-serif"
+headingFontWeights = [700, 650, 600, 600, 600, 600]
+metricValueFontWeight = 700
+greenColor = "#4cbb3f"
+blueColor = "#4d8fe0"
+yellowColor = "#e0a526"
+orangeColor = "#e07b39"
+redColor = "#e0604a"
+violetColor = "#9a78e0"
+grayColor = "#a8998a"
+chartCategoricalColors = ["#3fa63a", "#4d8fe0", "#d48a1c", "#26a69a", "#e0604a", "#9a78e0", "#9c9a1c", "#d0609e"]
+chartSequentialColors = ["#3a2e22", "#2f4a26", "#2f6128", "#36782d", "#408f33", "#4ea63b", "#62bb4a", "#7fcd66", "#a2dd8a", "#c8ecb3"]
+chartDivergingColors = ["#c2522f", "#d27a55", "#c99a7f", "#a8907c", "#7d6a5a", "#5f8f84", "#4aa596", "#2fb3a1", "#1fc0ab", "#4fd8c3"]
 
 [theme.sidebar]
-backgroundColor = "#d8c19a"
-secondaryBackgroundColor = "#e9dabb"
-textColor = "#2e2013"
-borderColor = "#b89a6c"
+backgroundColor = "#1d140d"
+secondaryBackgroundColor = "#2a1d14"
+textColor = "#f6f1ea"
+borderColor = "#3a2a1e"
