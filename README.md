@@ -2,6 +2,8 @@
 
 Plataforma inteligente y multiagente, **100 % local**, que guía al usuario desde un dataset crudo hasta un modelo de ML explicado y listo para producción, mediante una interfaz visual por pasos y un asistente en lenguaje natural (Ollama + Qwen).
 
+**🌐 Guía y documentación: [aaacmsg.github.io/eddie](https://aaacmsg.github.io/eddie/)**
+
 > *A local, LLM-guided, multi-agent platform that takes you from a raw dataset (CSV / Parquet / Excel / SQL table) to an explained, production-ready model (Kedro export), with every decision logged.*
 
 ![Arquitectura](docs/img/architecture.jpg)
@@ -53,14 +55,14 @@ python -m venv .venv
 .venv/Scripts/activate        # Windows  (source .venv/bin/activate en Linux/Mac)
 pip install -e ".[dev,kedro]"
 
-# 3. App
-streamlit run app.py
+# 3. Iniciar: guía en http://localhost:8500 y app en http://localhost:8501 (abre el navegador)
+eddie                         # o solo la app: streamlit run app.py
 ```
 
 ### Con PyCaret (Docker, Python 3.11)
 ```bash
 docker compose -f docker/compose.yml up --build
-# http://localhost:8501  (usa Ollama del host)
+# guía http://localhost:8500 · app http://localhost:8501  (usa Ollama del host)
 ```
 
 ### Servidor MCP (Claude Desktop, n8n, otros agentes)

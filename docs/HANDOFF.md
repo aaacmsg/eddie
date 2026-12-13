@@ -22,6 +22,7 @@
 | Modular EDA | #15 | Analysis board per step (pin from tabs, ➕ form or the assistant), column / grouped / outlier-relations / segments analyses, cleaning plan with logged yes/no decisions; leakage-via-nulls detection |
 | Woody theme | #16 | Oak sidebar, grass strip, parchment, serif headings; earthy CVD-validated chart palette in `.streamlit/config.toml` |
 | Dark walnut theme + responsiveness | #17 | Dark brown/green/white theme, modern sans, CSS animations; EDA sections lazy in an `st.fragment` (warm rerun 2.3 s → 0.07 s), chat panel is a fragment, cached Ollama client/model list/feature suggestions |
+| Landing site + docs | #18 | `site/` (hero, guías, documentación) published to GitHub Pages by `.github/workflows/pages.yml`; `eddie` launcher serves it on :8500 next to the app on :8501; app sidebar links back (`EDDIE_SITE_URL`) |
 
 Tests: `python -m pytest` → 27 passed locally (2 skipped: PyCaret needs Python ≤ 3.11; live LLM needs `EDDIE_LLM_TESTS=1`). In Docker: full suite 26 passed + `tests/test_pycaret.py` 2 passed (about 10 min).
 

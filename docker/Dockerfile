@@ -13,6 +13,8 @@ RUN pip install --no-cache-dir "pycaret==3.3.2" "pyarrow<20" six -e ".[kedro,dev
 
 COPY app.py ./
 COPY .streamlit ./.streamlit
+COPY site ./site
+COPY docs/img ./docs/img
 COPY examples ./examples
 COPY tests ./tests
 
@@ -20,7 +22,8 @@ ENV EDDIE_HOME=/data \
     OLLAMA_HOST=http://host.docker.internal:11434 \
     PYTHONUNBUFFERED=1
 VOLUME ["/data"]
-EXPOSE 8501 8765
+EXPOSE 8500 8501 8765
 
 HEALTHCHECK CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')"
-CMD ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.headless=true", "--browser.gatherUsageStats=false"]
+# landing / docs site on :8500 and the app on :8501
+CMD ["python", "-m", "eddie.launch", "--host", "0.0.0.0", "--no-browser"]

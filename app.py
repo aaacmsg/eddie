@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -43,6 +44,8 @@ st.session_state["pages"] = pages
 with st.sidebar:
     st.markdown("## 🌿 EDDIE")
     st.caption("Exploratory Data Analysis & Intelligence Engine")
+    st.link_button("📚 Guía y documentación", os.environ.get("EDDIE_SITE_URL", "https://aaacmsg.github.io/eddie/"),
+                   width="stretch")
     p = C.current_project()
     if p:
         st.markdown(f"**Proyecto:** {p.name}  \n**Objetivo:** {p.target or '—'} · {p.task or '—'}")
