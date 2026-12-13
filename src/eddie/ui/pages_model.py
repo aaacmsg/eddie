@@ -384,6 +384,19 @@ def page_exportar():
                        format_func=lambda i: next(f"{r['model_name']} · {r['primary_metric']}={r['holdout_score']}"
                                                   + (" ⭐" if i == p.best_run_id else "") for r in runs if r["run_id"] == i))
     run = tracking.get_run(rid)
+    from eddie.agents import explain as ex
+    from eddie.llm import advisor
+
+    if C.jev_on():
+        try:
+            findings = ex.diagnostics(rid)
+        except Exception:
+            findings = []
+        rd = C.jev_advice(advisor.export_readiness, p, run, findings)
+        if rd:
+            msg = (f"🧭 **Jev:** {rd['label']} (puntaje {rd['score']:.1f}/2, confianza {rd['confidence']:.0%})."
+                   + ("" if rd["level"] >= 2 else " Revisa el diagnóstico del paso 8 antes de desplegar."))
+            (st.success if rd["level"] >= 2 else st.warning if rd["level"] == 1 else st.error)(msg)
     c1, c2, c3 = st.columns(3)
     with c1, st.container(border=True):
         st.markdown("**Proyecto Kedro**\n\nPipelines de procesamiento, entrenamiento e inferencia, listos para "

@@ -141,8 +141,12 @@ class Orchestrator:
             route = self.route(history[-1]["content"], schemas)
             if route.get("apply"):
                 schemas = [s for s in schemas if s["function"]["name"] == route["tool"]]
-                msgs[0]["content"] += (f"\nEl enrutador eligió la herramienta {route['tool']} para este mensaje: "
-                                       f"llámala con los argumentos adecuados.")
+                if schemas:
+                    msgs[0]["content"] += (f"\nEl enrutador eligió la herramienta {route['tool']} para este mensaje: "
+                                           f"llámala con los argumentos adecuados.")
+                else:  # conceptual question: no tool schemas means a much shorter prompt (faster on CPU)
+                    msgs[0]["content"] += ("\nEste mensaje es conceptual: responde directamente, sin herramientas, "
+                                           "y sin inventar cifras del dataset.")
         if fast:
             name, args = fast
             ev = {"tool": name, "args": args, "result": tools.call(name, self.project, args, actor="llm")}
@@ -189,6 +193,7 @@ class Orchestrator:
             return ChatResult("", events, error=f"{type(exc).__name__}: {exc}", route=route)
 
     ROUTE_MIN_CONFIDENCE = 0.6
+    DIRECT_MIN_CONFIDENCE = 0.8  # stricter: answering without tools must not be used for data questions
 
     def routing_enabled(self) -> bool:
         """auto: route only with Jev (fast, calibrated). Local routing is opt-in (decisions="local"):
@@ -219,7 +224,8 @@ class Orchestrator:
         tool, conf = ans.get("choice"), float(ans.get("confidence") or 0)
         return {"tool": tool, "confidence": round(conf, 3), "backend": dec.backend, "model": dec.model,
                 "latency_ms": dec.latency_ms, "fallback": dec.fallback_reason,
-                "apply": tool in names and conf >= self.ROUTE_MIN_CONFIDENCE}
+                "apply": (tool in names and conf >= self.ROUTE_MIN_CONFIDENCE)
+                         or (tool == D.ANSWER_DIRECTLY and conf >= self.DIRECT_MIN_CONFIDENCE)}
 
     _SET_TARGET = re.compile(r"\b(fija|fijar|define|definir|usa|usar|establece|establecer|set|use)\b.*"
                              r"\b(objetivo|target|variable a predecir)", re.I | re.S)

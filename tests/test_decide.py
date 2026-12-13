@@ -110,3 +110,45 @@ def test_live_jev_routing():
     d = D.decide({"mensaje_usuario": "grafica age por churned", "columnas": ["age", "churned"]},
                  {"tool": D.route_question(names)}, backend="jev", fallback=False)
     assert d.backend == "jev" and d.answers["tool"]["choice"] == "make_chart"
+
+
+def test_advisor_caches_and_parses(project, monkeypatch):
+    from eddie.llm import advisor
+
+    calls = []
+
+    def fake_decide(state, questions, backend=None, fallback=True, **kw):
+        calls.append(questions)
+        ans = {}
+        for k, q in questions.items():
+            if q["type"] == "choice":
+                ans[k] = {"type": "choice", "choice": next(iter(q["criteria"])), "confidence": 0.8,
+                          "probabilities": {o: 0.8 if i == 0 else 0.2 for i, o in enumerate(q["criteria"])}}
+            elif q["type"] == "noul":
+                ans[k] = {"type": "noul", "noul": 0.9}
+            else:
+                ans[k] = {"type": "score", "score": 1.7, "confidence": 0.6}
+        return D.Decision(ans, "jev", "jev-test", 3)
+
+    monkeypatch.setattr(D, "decide", fake_decide)
+    cands = [{"column": "churned", "task": "classification", "reasons": ["binaria"]}]
+    assert advisor.target_pick(project, "predecir abandono", cands)["column"] == "churned"
+    advisor.target_pick(project, "predecir abandono", cands)
+    assert len(calls) == 1  # second call served from advisor.json
+    assert advisor.target_pick(project, "", cands) is None
+    project.set_target("churned", "classification")
+    assert advisor.leakage_check(project, ["cancellation_reason"]) == {"cancellation_reason": 0.9}
+    sug = [{"description": f"paso {i}", "reason": "r"} for i in range(30)]
+    rel = advisor.feature_relevance(project, sug)
+    assert len(rel) == 30 and rel[0] == 1.7 and rel[-1] is None
+    rd = advisor.export_readiness(project, {"model_name": "lgbm", "metrics": {"holdout": {"auc": 0.8},
+                                                                               "roc": [[0, 1]]}}, [])
+    assert rd["level"] == 2 and rd["label"] == advisor.READINESS_LEVELS[2]
+    assert advisor._scalars({"a": 1, "roc": [1], "h": {"x": 2.0, "c": [1]}}) == {"a": 1.0, "h": {"x": 2.0}}
+
+
+def test_route_direct_answer_drops_tools(project, monkeypatch):
+    _fake_jev(monkeypatch, lambda q: {"type": "choice", "choice": D.ANSWER_DIRECTLY, "confidence": 0.95})
+    r = orchestrator.Orchestrator(project).route("¿qué es la validación cruzada?",
+                                                 orchestrator.tools.all_schemas("eda"))
+    assert r["apply"] and r["tool"] == D.ANSWER_DIRECTLY

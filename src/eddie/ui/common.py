@@ -243,10 +243,31 @@ def chat_panel(p: Project) -> None:
         st.rerun()
 
 
+def jev_on() -> bool:
+    """Jev advice is shown when a key is configured and the sidebar toggle is on."""
+    from eddie.llm.decide import jev_key
+
+    return bool(st.session_state.get("jev_on", True)) and bool(jev_key())
+
+
+def jev_advice(fn, *args):
+    """Call an eddie.llm.advisor function; None (with a discreet note) if Jev is off or fails."""
+    if not jev_on():
+        return None
+    try:
+        with st.spinner("🧭 Consultando a Jev…"):
+            return fn(*args)
+    except Exception as exc:
+        st.caption(f"🧭 Jev no disponible: {str(exc)[:120]}")
+        return None
+
+
 def route_label(r: dict) -> str:
     if r.get("error"):
         return f"🧭 Enrutador no disponible: {r['error'][:120]}"
     who = "Jev" if r.get("backend") == "jev" else r.get("model", "local")
+    if r.get("tool") == "responder" and r.get("apply"):
+        return f"🧭 {who} → respuesta directa, sin herramientas · confianza {r.get('confidence', 0):.2f} · {r.get('latency_ms', 0)} ms"
     used = "aplicada" if r.get("apply") else "solo sugerencia (confianza baja)"
     return (f"🧭 {who} → `{r.get('tool')}` · confianza {r.get('confidence', 0):.2f} · "
             f"{r.get('latency_ms', 0)} ms · {used}")

@@ -125,9 +125,17 @@ def _cached_file(data: bytes, name: str) -> pl.DataFrame:
     return ingest.load_file(data, name)
 
 
+DEMO_GOALS = {
+    "customer_churn.csv": "Anticipar qué clientes van a cancelar el servicio para ofrecerles una campaña de retención",
+    "house_prices.csv": "Estimar el precio de venta de una vivienda a partir de sus características",
+}
+
+
 def _create_demo(fname: str, name: str):
     df = ingest.load_file(EXAMPLES / fname)
     p = Project.create(name, df, {"type": "example", "name": fname})
+    if fname in DEMO_GOALS:
+        p.set_goal(DEMO_GOALS[fname], actor="eddie")
     C.open_project(p.id)
     st.rerun()
 
@@ -152,11 +160,22 @@ def page_objetivo():
             st.progress(min(1.0, max(0.0, c["score"] / 120)), text=f"puntaje {c['score']}")
             for r in c["reasons"]:
                 st.caption(f"• {r}")
+    from eddie.llm import advisor
+
+    pick = C.jev_advice(advisor.target_pick, p, goal or p.goal, cands)
+    if pick:
+        others = ", ".join(f"{k} {v:.0%}" for k, v in sorted(pick["probabilities"].items(), key=lambda kv: -kv[1])[1:3])
+        st.info(f"🧭 **Jev** elige **{pick['column']}** como variable objetivo para tu objetivo de negocio "
+                f"(probabilidad {pick['confidence']:.0%}" + (f"; siguientes: {others}" if others else "") + ").")
+    elif not (goal or p.goal):
+        st.caption("Escribe tu objetivo de negocio para que EDDIE (y Jev, si está activo) afine la sugerencia.")
     C.explain_button(p, "candidatas a variable objetivo", {"goal": goal, "candidates": cands}, "targets")
 
     st.subheader("Definir")
     options = ["(ninguna · clustering / segmentación)"] + raw.columns
-    default = options.index(p.target) if p.target in options else (options.index(cands[0]["column"]) if cands else 0)
+    jev_default = pick["column"] if pick and pick["confidence"] >= 0.6 and pick["column"] in options else None
+    default = options.index(p.target) if p.target in options else (
+        options.index(jev_default) if jev_default else options.index(cands[0]["column"]) if cands else 0)
     tgt = st.selectbox("Variable objetivo", options, index=default)
     is_clu = tgt.startswith("(ninguna")
     tasks = ["classification", "regression", "clustering"]
@@ -180,7 +199,9 @@ def page_objetivo():
                         help="Si se define, la validación usará TimeSeriesSplit (entrenar con pasado, validar con futuro).")
     if st.button("Confirmar objetivo", type="primary"):
         p.time_column = None if tcol == "(ninguna)" else tcol
-        p.set_target(None if is_clu else tgt, task, f"Elegido por el usuario (sugerencia #1: {cands[0]['column'] if cands else '-'})",
+        why = f"Elegido por el usuario (sugerencia #1: {cands[0]['column'] if cands else '-'}"
+        why += f"; Jev: {pick['column']} {pick['confidence']:.0%})" if pick else ")"
+        p.set_target(None if is_clu else tgt, task, why,
                      positive_class=positive)
         st.success("Objetivo guardado.")
         st.rerun()
@@ -336,6 +357,10 @@ def page_insights():
     C.explain_button(p, "insights del EDA ordenados por importancia",
                      [{k: i[k] for k in ("title", "detail", "score")} for i in ins[:10]], "insights",
                      label="✨ Resumen ejecutivo con IA")
+    from eddie.llm import advisor
+
+    leak_cols = [i["columns"][0] for i in ins if i["category"] == "leakage" and i["columns"]]
+    leak_p = C.jev_advice(advisor.leakage_check, p, leak_cols) if leak_cols else None
     for i in ins:
         if i["severity"] not in sev:
             continue
@@ -344,6 +369,11 @@ def page_insights():
             c1.markdown(f"{C.severity_badge(i['severity'], i['score'])} &nbsp; **{i['title']}**",
                         unsafe_allow_html=True)
             c1.caption(i["detail"])
+            if leak_p and i["category"] == "leakage" and i["columns"] and i["columns"][0] in leak_p:
+                pr = leak_p[i["columns"][0]]
+                verdict = ("fuga muy probable: elimínala" if pr >= 0.7 else "dudoso: verifica cuándo se registra"
+                           if pr >= 0.35 else "probablemente legítima: revisa antes de eliminar")
+                c1.markdown(f"🧭 **Jev:** {verdict} · probabilidad de fuga {pr:.0%}")
             if i["action"]:
                 if c2.button(i["action"]["label"], key=f"act_{i['id']}", width="stretch"):
                     try:
@@ -371,13 +401,21 @@ def page_features():
         sug = feat_agent.suggest(df, p.target, p.task, p.feature_steps)
         if not sug:
             st.success("No hay más sugerencias por ahora.")
+        from eddie.llm import advisor
+
+        rel = (C.jev_advice(advisor.feature_relevance, p, sug) if sug and p.target else None) or [None] * len(sug)
+        if any(r is not None for r in rel):
+            st.caption("🧭 Jev preseleccionó las transformaciones que recomienda para tu objetivo.")
         chosen = []
-        for i, s in enumerate(sug):
+        for i, (s, r) in enumerate(zip(sug, rel)):
             c1, c2 = st.columns([0.06, 0.94])
-            if c1.checkbox("", key=f"sug_{i}_{describe_step(s['step'])}", value=s["priority"] >= 80,
+            pre = s["priority"] >= 80 if r is None else (r >= 1.4 or s["priority"] >= 90)
+            if c1.checkbox("", key=f"sug_{i}_{describe_step(s['step'])}", value=pre,
                            label_visibility="collapsed"):
                 chosen.append(s)
-            c2.markdown(f"**{s['description']}** · prioridad {s['priority']}  \n<small>{s['reason']}</small>",
+            badge = "" if r is None else (" · 🧭 recomendada" if r >= 1.4 else " · 🧭 opcional" if r >= 0.8
+                                          else " · 🧭 no conviene")
+            c2.markdown(f"**{s['description']}** · prioridad {s['priority']}{badge}  \n<small>{s['reason']}</small>",
                         unsafe_allow_html=True)
         if sug and st.button(f"Aplicar {len(chosen)} seleccionadas", type="primary", disabled=not chosen):
             errors = []

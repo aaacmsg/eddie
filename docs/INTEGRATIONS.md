@@ -64,9 +64,18 @@ The n8n side was not tested in this MVP (n8n isn't installed on the dev machine)
 **How EDDIE uses it** (`src/eddie/llm/decide.py`):
 - `decide(state, questions)` asks Jev when `TYPESAFE_API_KEY` is set, and returns Jev-shaped answers. The same questions can be answered by the local Ollama model with schema-constrained output (`backend="local"`), and a Jev failure falls back to it.
 - **Chat routing:** before Qwen runs, Jev picks which tool should handle the user's message (or "answer directly"). If its confidence is ≥ 0.6, the assistant only gets that tool, which fixes the small model's main weakness (picking the wrong tool). The chosen route, confidence and latency are shown above each reply.
+- **Direct answers:** if Jev is ≥ 0.8 sure a message is conceptual ("¿qué es la validación cruzada?"), Qwen gets no tool schemas at all, so its prompt is much shorter and it answers faster.
+- **Step advice** (`src/eddie/llm/advisor.py`, cached per project in `advisor.json`, advisory only):
+
+  | Step | Question to Jev | What the UI does |
+  |---|---|---|
+  | 2 · Objetivo | `choice`: which candidate column fits the business goal? | Shows Jev's pick with its probability and preselects it |
+  | 4 · Insights | `noul` per flagged column: is it really leakage (known only after the outcome)? | Verdict and probability on each leakage insight |
+  | 5 · Features | `score` 0–2 per suggestion: is this step advisable for the goal? | "recomendada / opcional / no conviene" badges; preselects the recommended ones |
+  | 9 · Exportar | `score` 0–2: is the model ready for production? (scalar metrics + diagnostics) | Green / yellow / red banner |
 - Routing runs **only with Jev** by default (`decisions="auto"`). Local routing is opt-in (`decisions="local"`): measured on 4 messages, qwen2.5:3b took 12–25 s per decision and was confidently wrong once, while Jev took 0.7–1.4 s.
 
-**Privacy.** Only the user's message, the current step, the column names and the target name are sent to TypeSafe, never data rows. The sidebar toggle *🧭 Enrutar con Jev* turns it off; without a key everything stays local.
+**Privacy.** Never data rows. Routing sends the user's message, the current step, the column names and the target name. Step advice also sends the business goal, the candidate/flagged column names, the feature suggestion texts, and for export the scalar metrics and diagnostic titles. The sidebar toggle *🧭 Enrutar con Jev* turns it off; without a key everything stays local.
 
 **Setup.**
 ```powershell
