@@ -10,10 +10,11 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Callable
 
 from eddie import tools, tracking
-from eddie.config import LLM_MODEL, OLLAMA_HOST
+from eddie.config import LLM_KEEP_ALIVE, LLM_MODEL, LLM_OPTIONS, OLLAMA_HOST
 from eddie.project import Project
 from eddie.runtime.features import describe_step
 
@@ -112,24 +113,44 @@ class Orchestrator:
         self.max_rounds = max_rounds
         self.allow_slow = allow_slow
 
-    def _chat(self, messages, tools_schema=None):
-        kwargs = dict(model=self.model, messages=messages, options={"temperature": 0.2, "num_ctx": 8192})
+    def _chat(self, messages, tools_schema=None, on_text: Callable[[str], None] | None = None):
+        """One model call. With on_text, streams: on_text(text so far) as tokens arrive. Text that looks
+        like a JSON tool call or a <think> block is not shown while streaming."""
+        kwargs = dict(model=self.model, messages=messages, options=dict(LLM_OPTIONS), keep_alive=LLM_KEEP_ALIVE)
         if tools_schema:
             kwargs["tools"] = tools_schema
         if self.model.startswith("qwen3"):
             kwargs["think"] = False
+        if on_text is not None:
+            kwargs["stream"] = True
         try:
-            return _client(self.host).chat(**kwargs)
+            resp = _client(self.host).chat(**kwargs)
         except TypeError:
             kwargs.pop("think", None)
-            return _client(self.host).chat(**kwargs)
+            resp = _client(self.host).chat(**kwargs)
+        if on_text is None:
+            return resp
+        content, calls, show = "", [], None
+        for chunk in resp:
+            m = chunk.message
+            if m.tool_calls:
+                calls.extend(m.tool_calls)
+            if m.content:
+                content += m.content
+                if show is None and content.strip():
+                    show = not content.lstrip().startswith(("{", "```", "<think", "["))
+                if show:
+                    on_text(content)
+        return SimpleNamespace(message=SimpleNamespace(content=content, tool_calls=calls or None))
 
     def system_message(self) -> dict:
         return {"role": "system", "content": SYSTEM.format(step=self.project.current_step,
                                                            context=project_context(self.project))}
 
-    def chat(self, history: list[dict], on_event: Callable[[dict], None] | None = None) -> ChatResult:
-        """history: [{"role": "user"|"assistant", "content": str}, ...] ending with the user message."""
+    def chat(self, history: list[dict], on_event: Callable[[dict], None] | None = None,
+             on_text: Callable[[str], None] | None = None) -> ChatResult:
+        """history: [{"role": "user"|"assistant", "content": str}, ...] ending with the user message.
+        on_event gets tool-call progress; on_text gets the reply text as it streams (each round restarts it)."""
         schemas = [s for s in tools.all_schemas(self.project.current_step)
                    if self.allow_slow or not tools.REGISTRY[s["function"]["name"]].slow]
         msgs = [self.system_message()] + [{"role": m["role"], "content": m["content"]} for m in history[-12:]]
@@ -158,7 +179,7 @@ class Orchestrator:
             msgs.append({"role": "tool", "content": tools.to_json(ev["result"]), "tool_name": name})
         try:
             for _ in range(self.max_rounds):
-                resp = self._chat(msgs, schemas)
+                resp = self._chat(msgs, schemas, on_text)
                 msg = resp.message
                 calls = [(c.function.name, dict(c.function.arguments or {})) for c in (msg.tool_calls or [])]
                 content = msg.content or ""
@@ -187,7 +208,8 @@ class Orchestrator:
                     if on_event:
                         on_event({**ev, "status": "done"})
                     msgs.append({"role": "tool", "content": tools.to_json(ev["result"]), "tool_name": name})
-            resp = self._chat(msgs + [{"role": "user", "content": "Resume los resultados para el usuario."}])
+            resp = self._chat(msgs + [{"role": "user", "content": "Resume los resultados para el usuario."}],
+                              on_text=on_text)
             return ChatResult(_strip_think(resp.message.content or ""), events, route=route)
         except Exception as exc:
             return ChatResult("", events, error=f"{type(exc).__name__}: {exc}", route=route)
@@ -244,16 +266,26 @@ class Orchestrator:
         return "set_target", {"column": col, "task": infer_task(raw[col]),
                               "reason": f"Pedido explícito del usuario: {text[:120]}"}
 
-    def explain(self, topic: str, payload: dict | list, audience: str = "analista de datos") -> str:
+    def explain(self, topic: str, payload: dict | list, audience: str = "analista de datos",
+                on_text: Callable[[str], None] | None = None) -> str:
         """One-shot explanation of a deterministic result (no tools)."""
         prompt = (f"Explica para un {audience}, en español y en 5-8 viñetas como máximo, qué significan estos "
                   f"resultados de '{topic}', por qué importan y qué hacer a continuación. Usa solo los datos dados.\n\n"
                   f"{tools.to_json(payload if isinstance(payload, dict) else {'items': payload}, 5000)}")
         try:
-            resp = self._chat([self.system_message(), {"role": "user", "content": prompt}])
+            resp = self._chat([self.system_message(), {"role": "user", "content": prompt}], on_text=on_text)
             return _strip_think(resp.message.content or "")
         except Exception as exc:
             return f"(LLM no disponible: {exc})"
+
+
+def warm_up(model: str = LLM_MODEL, host: str | None = None) -> bool:
+    """Load the model into memory ahead of the first question (same options, so no reload later)."""
+    try:
+        _client(host).generate(model=model, prompt="", options=dict(LLM_OPTIONS), keep_alive=LLM_KEEP_ALIVE)
+        return True
+    except Exception:
+        return False
 
 
 def _valid_json(s: str) -> bool:

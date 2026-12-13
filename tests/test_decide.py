@@ -75,7 +75,7 @@ def test_local_answer_conversion(monkeypatch):
         def __init__(self, host):
             pass
 
-        def chat(self, model, messages, format, options):
+        def chat(self, model, messages, format, options, **kw):
             return types.SimpleNamespace(message=types.SimpleNamespace(content=next(replies)))
 
     monkeypatch.setattr("ollama.Client", FakeClient)

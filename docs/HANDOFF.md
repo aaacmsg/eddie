@@ -17,6 +17,7 @@
 | Threshold + chat | #9 | Decision-threshold tuning (UI, tool, prediction, export); persistent chat history |
 | Jev decision layer | #10 | TypeSafe Jev routes the assistant's tool choice (optional, key-gated, local fallback); see `docs/INTEGRATIONS.md` |
 | Jev step advice | #11 | Jev second opinions on Objetivo, Insights, Features and Exportar; direct answers skip tools |
+| Speed | #12 | Streaming replies, model kept loaded (`EDDIE_KEEP_ALIVE`), warm-up on start, one `num_ctx` everywhere; conceptual questions: first text 33 s → 5 s with Jev |
 
 Tests: `python -m pytest` → 27 passed locally (2 skipped: PyCaret needs Python ≤ 3.11; live LLM needs `EDDIE_LLM_TESTS=1`). In Docker: full suite 26 passed + `tests/test_pycaret.py` 2 passed (about 10 min).
 
@@ -47,7 +48,7 @@ PyCaret version: `docker compose -f docker/compose.yml up --build` (Ollama must 
 ## Open questions for you
 - **n8n:** documented how to connect it to the MCP server (`docs/INTEGRATIONS.md`), but not tested (n8n isn't installed). Do you want a working n8n workflow in the repo (I can run n8n in Docker)?
 - Should the **UI be bilingual** (ES/EN toggle)?
-- Is **CPU-only inference** the target? The assistant is usable but slow (about 1 min per answer). A GPU, or a hosted model only for non-sensitive data, would change the default.
+- Is **CPU-only inference** the target? Replies now stream (first words in about 5–12 s once the model is warm), but a full answer still takes 20–60 s on this CPU. A GPU, or a hosted model only for non-sensitive data, would change the default.
 
 ## Not verified / known gaps
 - **Visual check done with headless Chromium, not by a human.** The Chrome extension wasn't connected, so `scripts/qa_walkthrough.py` (Playwright in Docker) clicked through the whole flow, including a live chat question. I fixed what looked wrong: a clipped assistant header, numeric confusion-matrix axes, and truncated reasons on the strategy step (PR #8). Screenshots are in `docs/img/screens/`. **Please still open it yourself and tell me what feels off.**
@@ -57,7 +58,7 @@ PyCaret version: `docker compose -f docker/compose.yml up --build` (Ollama must 
 
 ## Suggested next steps (M8+)
 1. Human UX pass in the browser; fix whatever feels clunky.
-2. ~~Persist chat history~~ (done, PR #9); stream LLM tokens.
+2. ~~Persist chat history~~ (done, PR #9); ~~stream LLM tokens~~ (done, PR #12).
 3. ~~Decision-threshold tuning~~ (done, PR #9); probability calibration and cost-based thresholds.
 4. Time-series feature helpers (lags, rolling windows) when a time column is set.
 5. Working n8n workflow.
