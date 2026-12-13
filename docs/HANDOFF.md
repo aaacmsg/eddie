@@ -16,6 +16,7 @@
 | UI polish | #8 | Fixes found by headless-browser QA, walkthrough script, screenshots |
 | Threshold + chat | #9 | Decision-threshold tuning (UI, tool, prediction, export); persistent chat history |
 | Jev decision layer | #10 | TypeSafe Jev routes the assistant's tool choice (optional, key-gated, local fallback); see `docs/INTEGRATIONS.md` |
+| Jev step advice | #11 | Jev second opinions on Objetivo, Insights, Features and Exportar; direct answers skip tools |
 
 Tests: `python -m pytest` → 27 passed locally (2 skipped: PyCaret needs Python ≤ 3.11; live LLM needs `EDDIE_LLM_TESTS=1`). In Docker: full suite 26 passed + `tests/test_pycaret.py` 2 passed (about 10 min).
 
@@ -60,5 +61,5 @@ PyCaret version: `docker compose -f docker/compose.yml up --build` (Ollama must 
 3. ~~Decision-threshold tuning~~ (done, PR #9); probability calibration and cost-based thresholds.
 4. Time-series feature helpers (lags, rolling windows) when a time column is set.
 5. Working n8n workflow.
-6. More Jev decisions beyond chat routing: leakage gate on insights, "ready to export?" check, ranking recommended models.
+6. ~~More Jev decisions~~ (done, PR #11: target pick, leakage verdict, feature advice, export readiness).
 7. Optional: MLflow tracking backend in addition to SQLite.

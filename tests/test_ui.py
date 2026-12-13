@@ -98,3 +98,32 @@ def test_chat_persistence(churn):
     assert load_chat(p) == []
     save_chat(p, [{"role": "user", "content": "hola"}, {"role": "assistant", "content": "¡hola!", "events": []}])
     assert [m["role"] for m in load_chat(p)] == ["user", "assistant"]
+
+
+def test_pages_with_jev_advice(trained_project, monkeypatch):
+    """With a (mocked) Jev, objetivo/insights/features/exportar show its advice without errors."""
+    from eddie.llm import advisor, orchestrator
+
+    trained_project.goal = "anticipar qué clientes cancelan"
+    trained_project.save()
+    monkeypatch.setattr("eddie.llm.decide.jev_key", lambda: "test-key")
+    monkeypatch.setattr(advisor, "target_pick", lambda p, g, c: {
+        "column": "churned", "confidence": 0.97, "probabilities": {"churned": 0.97, "region": 0.03}, "latency_ms": 5})
+    monkeypatch.setattr(advisor, "leakage_check", lambda p, cols: {c: 0.9 for c in cols})
+    monkeypatch.setattr(advisor, "feature_relevance", lambda p, sug: [1.8] * len(sug))
+    monkeypatch.setattr(advisor, "export_readiness", lambda p, run, f: {
+        "score": 1.6, "confidence": 0.7, "level": 2, "label": advisor.READINESS_LEVELS[2], "latency_ms": 5})
+    at = st_testing.AppTest.from_file(APP, default_timeout=180)
+    at.session_state["project_id"] = trained_project.id
+    at.session_state["llm_status"] = (False, "offline (test)")
+    at.session_state["llm_status_model"] = orchestrator.LLM_MODEL
+    texts = {}
+    for page in ["objetivo", "insights", "features", "exportar"]:
+        at.session_state["_eddie_page"] = page
+        at.run()
+        assert not at.exception, f"{page}: {at.exception}"
+        texts[page] = " ".join(str(e.value) for e in list(at.info) + list(at.success) + list(at.markdown)
+                               + list(at.caption))
+    assert "Jev** elige **churned" in texts["objetivo"]
+    assert "Jev preseleccionó" in texts["features"]
+    assert "Listo para producción" in texts["exportar"]
