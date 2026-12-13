@@ -72,6 +72,7 @@ class ChatResult:
     reply: str
     events: list[dict] = field(default_factory=list)  # {"tool", "args", "result"}
     error: str | None = None
+    route: dict | None = None  # decision-engine routing: {"tool", "confidence", "backend", ...}
 
 
 _JSON_CALL = re.compile(r"\{[^{}]*\"name\"\s*:\s*\"(\w+)\"[^{}]*\"(?:arguments|parameters)\"\s*:\s*(\{.*?\})\s*\}", re.S)
@@ -103,8 +104,9 @@ def list_models(host: str | None = None) -> list[str]:
 
 class Orchestrator:
     def __init__(self, project: Project, model: str = LLM_MODEL, host: str | None = None,
-                 max_rounds: int = 5, allow_slow: bool = True):
+                 max_rounds: int = 5, allow_slow: bool = True, decisions: str = "auto"):
         self.project = project
+        self.decisions = decisions  # auto | jev | local | off: routing through eddie.llm.decide
         self.model = model
         self.host = host
         self.max_rounds = max_rounds
@@ -134,6 +136,13 @@ class Orchestrator:
         events: list[dict] = []
         nudged = False
         fast = self._fast_path(history[-1]["content"] if history else "")
+        route = None
+        if not fast and history and self.routing_enabled():
+            route = self.route(history[-1]["content"], schemas)
+            if route.get("apply"):
+                schemas = [s for s in schemas if s["function"]["name"] == route["tool"]]
+                msgs[0]["content"] += (f"\nEl enrutador eligió la herramienta {route['tool']} para este mensaje: "
+                                       f"llámala con los argumentos adecuados.")
         if fast:
             name, args = fast
             ev = {"tool": name, "args": args, "result": tools.call(name, self.project, args, actor="llm")}
@@ -162,7 +171,7 @@ class Orchestrator:
                                                             "correspondiente con una llamada (tool call)."})
                     continue
                 if not calls:
-                    return ChatResult(_strip_think(content), events)
+                    return ChatResult(_strip_think(content), events, route=route)
                 msgs.append({"role": "assistant", "content": content,
                              "tool_calls": [{"function": {"name": n, "arguments": a}} for n, a in calls]})
                 for name, args in calls:
@@ -175,9 +184,42 @@ class Orchestrator:
                         on_event({**ev, "status": "done"})
                     msgs.append({"role": "tool", "content": tools.to_json(ev["result"]), "tool_name": name})
             resp = self._chat(msgs + [{"role": "user", "content": "Resume los resultados para el usuario."}])
-            return ChatResult(_strip_think(resp.message.content or ""), events)
+            return ChatResult(_strip_think(resp.message.content or ""), events, route=route)
         except Exception as exc:
-            return ChatResult("", events, error=f"{type(exc).__name__}: {exc}")
+            return ChatResult("", events, error=f"{type(exc).__name__}: {exc}", route=route)
+
+    ROUTE_MIN_CONFIDENCE = 0.6
+
+    def routing_enabled(self) -> bool:
+        """auto: route only with Jev (fast, calibrated). Local routing is opt-in (decisions="local"):
+        a small local model takes 10-25 s per decision and its self-reported confidence is unreliable."""
+        from eddie.llm.decide import backend_name
+
+        if self.decisions == "off":
+            return False
+        if self.decisions == "local":
+            return True
+        return backend_name("jev" if self.decisions == "jev" else None) == "jev"
+
+    def route(self, text: str, schemas: list[dict]) -> dict:
+        """Pick the tool for a message with the decision engine (Jev or local). Only the message,
+        the step and column names are sent, never data rows. Restricts tools only when confident."""
+        from eddie.llm import decide as D
+
+        names = {s["function"]["name"]: s["function"]["description"] for s in schemas}
+        state = {"mensaje_usuario": text, "paso_actual": self.project.current_step,
+                 "columnas": self.project.raw().columns[:80], "variable_objetivo": self.project.target}
+        try:
+            dec = D.decide(state, {"tool": D.route_question(names)},
+                           backend=None if self.decisions == "auto" else self.decisions,
+                           local_model=self.model, host=self.host, fallback=self.decisions == "local")
+        except Exception as exc:
+            return {"error": f"{type(exc).__name__}: {exc}", "apply": False}
+        ans = dec.answers["tool"]
+        tool, conf = ans.get("choice"), float(ans.get("confidence") or 0)
+        return {"tool": tool, "confidence": round(conf, 3), "backend": dec.backend, "model": dec.model,
+                "latency_ms": dec.latency_ms, "fallback": dec.fallback_reason,
+                "apply": tool in names and conf >= self.ROUTE_MIN_CONFIDENCE}
 
     _SET_TARGET = re.compile(r"\b(fija|fijar|define|definir|usa|usar|establece|establecer|set|use)\b.*"
                              r"\b(objetivo|target|variable a predecir)", re.I | re.S)

@@ -10,6 +10,7 @@ How the diagram's layers map to code:
 | 2. Orquestación | Orchestrator agent (intent → plan → tool calls) | `src/eddie/llm/orchestrator.py` |
 | | MCP: agents exposed as standard tools | `src/eddie/mcp_server.py` (stdio / streamable HTTP) |
 | | n8n workflows | via the MCP server, see `docs/INTEGRATIONS.md` |
+| | Jev: typed, calibrated decisions (chat routing) | `src/eddie/llm/decide.py` (TypeSafe API, optional; local fallback) |
 | 3. Agentes especializados | Calidad de datos | `src/eddie/agents/quality.py` |
 | | Estadística (distribuciones, percentiles, normalidad, correlación) | `src/eddie/agents/stats.py` |
 | | Outliers (IQR, z-score, Isolation Forest) | `src/eddie/agents/outliers.py` |

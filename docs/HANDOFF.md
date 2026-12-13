@@ -15,6 +15,7 @@
 | M6 Docker + PyCaret | #6 | Python 3.11 image with PyCaret 3.3.2; PyCaret engine tests pass in the container |
 | UI polish | #8 | Fixes found by headless-browser QA, walkthrough script, screenshots |
 | Threshold + chat | #9 | Decision-threshold tuning (UI, tool, prediction, export); persistent chat history |
+| Jev decision layer | #10 | TypeSafe Jev routes the assistant's tool choice (optional, key-gated, local fallback); see `docs/INTEGRATIONS.md` |
 
 Tests: `python -m pytest` → 27 passed locally (2 skipped: PyCaret needs Python ≤ 3.11; live LLM needs `EDDIE_LLM_TESTS=1`). In Docker: full suite 26 passed + `tests/test_pycaret.py` 2 passed (about 10 min).
 
@@ -43,7 +44,6 @@ PyCaret version: `docker compose -f docker/compose.yml up --build` (Ollama must 
 6. **Pinned `scikit-learn==1.7.2` locally** (newer builds have a DLL blocked by Smart App Control).
 
 ## Open questions for you
-- **What is "Jev"** in the architecture diagram (next to n8n)? I didn't build anything for it.
 - **n8n:** documented how to connect it to the MCP server (`docs/INTEGRATIONS.md`), but not tested (n8n isn't installed). Do you want a working n8n workflow in the repo (I can run n8n in Docker)?
 - Should the **UI be bilingual** (ES/EN toggle)?
 - Is **CPU-only inference** the target? The assistant is usable but slow (about 1 min per answer). A GPU, or a hosted model only for non-sensitive data, would change the default.
@@ -59,5 +59,6 @@ PyCaret version: `docker compose -f docker/compose.yml up --build` (Ollama must 
 2. ~~Persist chat history~~ (done, PR #9); stream LLM tokens.
 3. ~~Decision-threshold tuning~~ (done, PR #9); probability calibration and cost-based thresholds.
 4. Time-series feature helpers (lags, rolling windows) when a time column is set.
-5. Working n8n workflow + "Jev" once clarified.
-6. Optional: MLflow tracking backend in addition to SQLite.
+5. Working n8n workflow.
+6. More Jev decisions beyond chat routing: leakage gate on insights, "ready to export?" check, ranking recommended models.
+7. Optional: MLflow tracking backend in addition to SQLite.

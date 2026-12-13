@@ -57,6 +57,20 @@ n8n's **MCP Client Tool** node (used by an AI Agent node) connects to the HTTP e
 
 The n8n side was not tested in this MVP (n8n isn't installed on the dev machine). The MCP endpoint it uses is covered by `tests/test_tools_mcp.py`.
 
-## "Jev"
+## Jev (TypeSafe), the decision layer
 
-The architecture diagram includes a **Jev** box next to n8n. Its meaning is still an open question for the project owner (see `docs/HANDOFF.md`).
+[Jev](https://en.wikipedia.org/wiki/Jev_(AI_model)) is TypeSafe AI's "System One" model. It doesn't generate text: it answers typed questions (`noul` yes/no, `choice` pick one, `score` ordered scale) with calibrated probabilities in about a second. It is only available as a hosted API (`POST https://api.typesafe.ai/v1/systemone`, $0.042 per million input tokens). There are no downloadable weights, so it can't run locally.
+
+**How EDDIE uses it** (`src/eddie/llm/decide.py`):
+- `decide(state, questions)` asks Jev when `TYPESAFE_API_KEY` is set, and returns Jev-shaped answers. The same questions can be answered by the local Ollama model with schema-constrained output (`backend="local"`), and a Jev failure falls back to it.
+- **Chat routing:** before Qwen runs, Jev picks which tool should handle the user's message (or "answer directly"). If its confidence is ≥ 0.6, the assistant only gets that tool, which fixes the small model's main weakness (picking the wrong tool). The chosen route, confidence and latency are shown above each reply.
+- Routing runs **only with Jev** by default (`decisions="auto"`). Local routing is opt-in (`decisions="local"`): measured on 4 messages, qwen2.5:3b took 12–25 s per decision and was confidently wrong once, while Jev took 0.7–1.4 s.
+
+**Privacy.** Only the user's message, the current step, the column names and the target name are sent to TypeSafe, never data rows. The sidebar toggle *🧭 Enrutar con Jev* turns it off; without a key everything stays local.
+
+**Setup.**
+```powershell
+setx TYPESAFE_API_KEY "<your key>"     # Windows; then open a new terminal
+export TYPESAFE_API_KEY="<your key>"   # Linux/Mac
+```
+Optional: `EDDIE_DECISIONS=local` forces local-only, `EDDIE_JEV_MODEL` picks the model (default `jev-latest`). Docker compose passes `TYPESAFE_API_KEY` through. Ordinary tests never call Jev; `EDDIE_JEV_TESTS=1 pytest tests/test_decide.py` runs the live check.

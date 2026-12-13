@@ -213,6 +213,8 @@ def chat_panel(p: Project) -> None:
                        "el abandono?”*, *“grafica age por churned”*, *“elimina customer_id”*, *“entrena los modelos”*.")
         for i, m in enumerate(history):
             with st.chat_message(m["role"], avatar="🧑" if m["role"] == "user" else "🤖"):
+                if m.get("route"):
+                    st.caption(route_label(m["route"]))
                 for j, ev in enumerate(m.get("events", [])):
                     _render_event(p, ev, f"{i}_{j}")
                 if m["content"]:
@@ -231,13 +233,23 @@ def chat_panel(p: Project) -> None:
                         status.update(label=f"Ejecutando `{ev['tool']}`…")
                         status.write(f"🔧 `{ev['tool']}` {json.dumps(ev['args'], ensure_ascii=False)[:200]}")
 
-                orch = Orchestrator(p, model=llm_model())
+                orch = Orchestrator(p, model=llm_model(),
+                                    decisions="auto" if st.session_state.get("jev_on", True) else "off")
                 res = orch.chat([{"role": m["role"], "content": m["content"]} for m in history], on_event)
                 status.update(label=f"Listo · {len(res.events)} herramientas", state="complete")
         reply = res.reply or (f"⚠️ Error del LLM: {res.error}" if res.error else "(sin respuesta)")
-        history.append({"role": "assistant", "content": reply, "events": res.events})
+        history.append({"role": "assistant", "content": reply, "events": res.events, "route": res.route})
         save_chat(p, history)
         st.rerun()
+
+
+def route_label(r: dict) -> str:
+    if r.get("error"):
+        return f"🧭 Enrutador no disponible: {r['error'][:120]}"
+    who = "Jev" if r.get("backend") == "jev" else r.get("model", "local")
+    used = "aplicada" if r.get("apply") else "solo sugerencia (confianza baja)"
+    return (f"🧭 {who} → `{r.get('tool')}` · confianza {r.get('confidence', 0):.2f} · "
+            f"{r.get('latency_ms', 0)} ms · {used}")
 
 
 def load_chat(p: Project) -> list[dict]:
