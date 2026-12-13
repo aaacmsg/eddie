@@ -8,8 +8,12 @@ Plataforma inteligente y multiagente, **100 % local**, que guía al usuario desd
 
 ## Capturas
 
-| Insights priorizados | Explicabilidad (SHAP + diagnóstico) |
+| Tablero de análisis (EDA modular) | Limpieza con sí / no registrado |
 |---|---|
+| ![](docs/img/screens/03_eda_tablero.png) | ![](docs/img/screens/03_eda_limpieza.png) |
+| **Outliers y sus relaciones** | **Segmentos recomendados** |
+| ![](docs/img/screens/03_eda_outliers.png) | ![](docs/img/screens/03_eda_segmentos.png) |
+| **Insights priorizados** | **Explicabilidad (SHAP + diagnóstico)** |
 | ![](docs/img/screens/04_insights.png) | ![](docs/img/screens/08_explicabilidad.png) |
 | **Estrategia recomendada** | **Asistente que consulta los datos** |
 | ![](docs/img/screens/06_estrategia.png) | ![](docs/img/screens/11_chat.png) |
@@ -33,6 +37,10 @@ Plataforma inteligente y multiagente, **100 % local**, que guía al usuario desd
 | 9. Exportar | Proyecto **Kedro** listo para producción, modelo `.joblib` y reporte Markdown |
 
 En cada paso hay un **asistente (Qwen vía Ollama)** que responde preguntas, consulta los datos, dibuja gráficos y ejecuta herramientas. Todo queda en el **registro de decisiones**.
+
+## Diseño
+
+Tema "bosque": madera de roble en la barra lateral, franja de pasto, fondo pergamino y una paleta de gráficos terrosa validada para daltonismo (`.streamlit/config.toml`).
 
 ## Inicio rápido
 

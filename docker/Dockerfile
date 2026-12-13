@@ -12,6 +12,7 @@ COPY src ./src
 RUN pip install --no-cache-dir "pycaret==3.3.2" "pyarrow<20" six -e ".[kedro,dev]"
 
 COPY app.py ./
+COPY .streamlit ./.streamlit
 COPY examples ./examples
 COPY tests ./tests
 

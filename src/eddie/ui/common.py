@@ -16,7 +16,7 @@ from eddie.agents import outliers, quality, stats
 from eddie.config import LLM_MODEL
 from eddie.project import Project
 
-SEVERITY_COLOR = {"crítico": "#c0392b", "alto": "#e67e22", "medio": "#d4ac0d", "bajo": "#7f8c8d"}
+SEVERITY_COLOR = {"crítico": "#a83a26", "alto": "#b8581f", "medio": "#9a6f0c", "bajo": "#6f6352"}
 PLOT_TEMPLATE = "plotly_white"
 
 
@@ -107,7 +107,7 @@ def kpi_row(items: list[tuple[str, object, str | None]]) -> None:
 
 
 def severity_badge(sev: str, score: float) -> str:
-    color = SEVERITY_COLOR.get(sev, "#7f8c8d")
+    color = SEVERITY_COLOR.get(sev, "#6f6352")
     return (f"<span style='background:{color};color:white;padding:2px 8px;border-radius:10px;"
             f"font-size:0.75rem;font-weight:600'>{sev.upper()} · {score:.0f}</span>")
 
@@ -141,7 +141,7 @@ def render_chart(project: Project, spec: dict, key: str | None = None) -> None:
         fig = px.bar(vc, x=x, y="n", color=color, barmode="group")
     elif kind == "heatmap":
         c = stats.correlations(df)
-        fig = px.imshow(c["matrix"], x=c["columns"], y=c["columns"], color_continuous_scale="RdBu_r",
+        fig = px.imshow(c["matrix"], x=c["columns"], y=c["columns"], color_continuous_scale="BrBG",
                         zmin=-1, zmax=1, text_auto=".2f")
     else:
         st.caption(f"Tipo de gráfico no soportado: {kind}")

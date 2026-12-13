@@ -245,7 +245,7 @@ def page_explicabilidad():
         if prof.get("numeric_means"):
             means = pd.DataFrame(prof["numeric_means"]).T
             z = (means - means.mean()) / means.std(ddof=0).replace(0, 1)
-            st.plotly_chart(px.imshow(z, text_auto=".2f", color_continuous_scale="RdBu_r",
+            st.plotly_chart(px.imshow(z, text_auto=".2f", color_continuous_scale="BrBG",
                                       title="Media por segmento (z-score)").update_layout(height=420),
                             width="stretch")
             st.dataframe(means, width="stretch")
@@ -264,7 +264,7 @@ def page_explicabilidad():
                 pass
             labels = [f"«{c}»" for c in (bundle_classes or [str(i) for i in range(len(m["confusion_matrix"]))])]
             fig = px.imshow(m["confusion_matrix"], x=labels, y=labels, text_auto=True,
-                            labels=dict(x="Predicho", y="Real"), color_continuous_scale="Blues",
+                            labels=dict(x="Predicho", y="Real"), color_continuous_scale="Greens",
                             title="Matriz de confusión (holdout)")
             fig.update_xaxes(type="category").update_yaxes(type="category")
             st.plotly_chart(fig.update_layout(height=380), width="stretch")
