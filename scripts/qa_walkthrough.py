@@ -56,6 +56,7 @@ with sync_playwright() as p:
     shot(pg, "01_ingesta")
 
     nav(pg, "2 · Objetivo")
+    shot(pg, "02_objetivo_sugerencia")
     click_button(pg, "Confirmar objetivo")
     shot(pg, "02_objetivo")
 
@@ -101,7 +102,8 @@ with sync_playwright() as p:
     nav(pg, "8 · Explicabilidad")
     settle(pg, 300)
     shot(pg, "08_explicabilidad")
-    for i, anchor in enumerate(["Umbral de decisión", "SHAP: ¿qué variables", "Diagnóstico y próximos pasos"]):
+    for i, anchor in enumerate(["Umbral de decisión", "SHAP: ¿qué variables", "Diagnóstico y próximos pasos",
+                                "Calibración de probabilidades"]):
         loc = pg.get_by_text(anchor).first
         if loc.count():
             loc.scroll_into_view_if_needed()
@@ -120,6 +122,13 @@ with sync_playwright() as p:
     box = pg.get_by_placeholder("Escribe a EDDIE…")
     box.fill("¿Cuál es la tasa de abandono por tipo de contrato?")
     box.press("Enter")
-    settle(pg, 600)
+    t0 = time.time()
+    while time.time() - t0 < 900:  # wait for the finished reply (2 messages, nothing running)
+        done = pg.locator('[data-testid="stChatMessage"]').count() >= 2 and \
+            pg.get_by_text("Pensando…").count() == 0 and pg.get_by_text("Ejecutando").count() == 0
+        if done:
+            break
+        time.sleep(3)
+    settle(pg, 300)
     shot(pg, "11_chat")
     b.close()

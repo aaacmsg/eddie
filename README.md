@@ -13,6 +13,10 @@ Plataforma inteligente y multiagente, **100 % local**, que guía al usuario desd
 | ![](docs/img/screens/04_insights.png) | ![](docs/img/screens/08_explicabilidad.png) |
 | **Estrategia recomendada** | **Asistente que consulta los datos** |
 | ![](docs/img/screens/06_estrategia.png) | ![](docs/img/screens/11_chat.png) |
+| **Jev elige la variable objetivo** | **Jev recomienda features** |
+| ![](docs/img/screens/02_objetivo_jev.png) | ![](docs/img/screens/05_features.png) |
+| **Umbral y calibración** | **Jev evalúa si el modelo está listo** |
+| ![](docs/img/screens/08_calibracion.png) | ![](docs/img/screens/09_exportar.png) |
 
 ## ¿Qué hace?
 
