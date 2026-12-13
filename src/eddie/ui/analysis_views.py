@@ -177,7 +177,8 @@ def view_outliers(p: Project, key: str) -> None:
         cols["relación con objetivo"] = cols["informative"].map({True: "sí", False: "no"}).fillna("—")
     c1, c2 = st.columns(2)
     c1.plotly_chart(_fig(px.bar(cols, x="pct", y="column", orientation="h", title="% de outliers por columna (IQR)",
-                                color="relación con objetivo" if "relación con objetivo" in cols else None)
+                                color="relación con objetivo" if "relación con objetivo" in cols else None,
+                                color_discrete_map={"sí": "#b8502a", "no": "#2e7d32", "—": "#b5a68a"})
                          .update_layout(yaxis=dict(autorange="reversed"))), width="stretch", key=f"op_{key}")
     co = r["co_occurrence"]
     if len(co["columns"]) >= 2:

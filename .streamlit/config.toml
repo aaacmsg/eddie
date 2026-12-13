@@ -1,0 +1,31 @@
+# EDDIE look: warm parchment, oak sidebar, grass-green accents.
+# Chart palette validated for color-vision deficiency (adjacent ΔE ≥ 9) with the dataviz checks.
+[theme]
+base = "light"
+primaryColor = "#3d7a35"
+backgroundColor = "#f8f3e6"
+secondaryBackgroundColor = "#ede2c8"
+textColor = "#3a2a1a"
+linkColor = "#2e6b2a"
+borderColor = "#d6c4a0"
+dataframeBorderColor = "#e0d2b4"
+dataframeHeaderBackgroundColor = "#eadfc5"
+showWidgetBorder = true
+baseRadius = "0.6rem"
+headingFont = "Georgia, 'Palatino Linotype', 'Book Antiqua', serif"
+greenColor = "#3d7a35"
+blueColor = "#2f7280"
+yellowColor = "#b7791f"
+orangeColor = "#c0622b"
+redColor = "#a83a26"
+violetColor = "#7d4f8a"
+grayColor = "#7a6d5a"
+chartCategoricalColors = ["#2e7d32", "#c8860d", "#00809e", "#b8502a", "#3f66c9", "#7a9a10", "#9b4f96", "#93520f"]
+chartSequentialColors = ["#f1f4e4", "#dce9c4", "#c2dba0", "#a5ca7c", "#86b75c", "#68a143", "#4e8a33", "#3a7228", "#295a1f", "#1a4215"]
+chartDivergingColors = ["#7a4413", "#a8682a", "#cf9a5b", "#e9cfa3", "#efe9dc", "#b7ddd3", "#6fb8a7", "#2f8f80", "#0f6b5e", "#06453c"]
+
+[theme.sidebar]
+backgroundColor = "#d8c19a"
+secondaryBackgroundColor = "#e9dabb"
+textColor = "#2e2013"
+borderColor = "#b89a6c"

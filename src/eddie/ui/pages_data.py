@@ -286,7 +286,7 @@ def page_eda():
             pdf["anomalía"] = pdf["row"].isin(set(iso["row_index"])).map({True: "sí", False: "no"})
             pdf = pdf.sample(min(len(pdf), 5000), random_state=0)
             st.plotly_chart(px.scatter(pdf, x=a, y=b, color="anomalía", opacity=0.6,
-                                       color_discrete_map={"sí": "#c0392b", "no": "#95a5a6"})
+                                       color_discrete_map={"sí": "#b8502a", "no": "#b5a68a"})
                             .update_layout(template=C.PLOT_TEMPLATE, height=420), width="stretch")
     with tabs[6]:
         st.caption("Grupos naturales en tus datos (KMeans sobre variables numéricas estandarizadas). Útiles para "
