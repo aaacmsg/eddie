@@ -14,37 +14,12 @@ import streamlit as st  # noqa: E402
 
 from eddie import tracking  # noqa: E402
 from eddie.config import LLM_MODEL  # noqa: E402
-from eddie.llm.orchestrator import list_models  # noqa: E402
 from eddie.ui import common as C  # noqa: E402
 from eddie.ui import pages_data as D  # noqa: E402
 from eddie.ui import pages_model as M  # noqa: E402
 
 st.set_page_config(page_title="EDDIE", page_icon="🌿", layout="wide", initial_sidebar_state="expanded")
-GRASS = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='60' height='16' viewBox='0 0 60 16'><path d='M0 16 L4 3 L6 16 Z' fill='%234e8a33'/><path d='M5 16 L11 0 L12 16 Z' fill='%233a7228'/><path d='M11 16 L14 6 L17 16 Z' fill='%2368a143'/><path d='M17 16 L22 2 L23 16 Z' fill='%23295a1f'/><path d='M22 16 L27 7 L29 16 Z' fill='%234e8a33'/><path d='M28 16 L33 1 L34 16 Z' fill='%233a7228'/><path d='M34 16 L37 5 L40 16 Z' fill='%2386b75c'/><path d='M39 16 L45 0 L46 16 Z' fill='%23295a1f'/><path d='M45 16 L49 6 L52 16 Z' fill='%2368a143'/><path d='M51 16 L56 2 L57 16 Z' fill='%233a7228'/><path d='M56 16 L59 8 L60 16 Z' fill='%234e8a33'/></svg>"
-# Woody / grassy look: colors and chart palette live in .streamlit/config.toml; this adds textures.
-st.markdown("""<style>
-.block-container {padding-top: 3.2rem; padding-bottom: 2rem;}
-[data-testid="stMetricValue"] {font-size: 1.4rem; color: #2f5a26;}
-h1, h2, h3 {color: #2f4a22 !important; letter-spacing: .2px;}
-/* oak sidebar: soft wood grain over a warm gradient */
-section[data-testid="stSidebar"] {
-  background-image:
-    repeating-linear-gradient(94deg, rgba(110,70,35,.07) 0 2px, transparent 2px 9px,
-                              rgba(90,55,25,.05) 9px 11px, transparent 11px 24px),
-    linear-gradient(180deg, #dcc6a1 0%, #d2b68a 100%) !important;
-  box-shadow: inset -6px 0 10px -6px rgba(70,45,20,.35);
-}
-/* grass strip under the top bar */
-header[data-testid="stHeader"] {background: #f8f3e6;}
-header[data-testid="stHeader"]::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: -14px; height: 16px; pointer-events: none;
-  background: url("GRASS") repeat-x; background-size: 60px 16px; opacity: .9;
-}
-/* cards: parchment with a soft wooden edge */
-div[data-testid="stVerticalBlockBorderWrapper"] {background: #fffaf0; box-shadow: 0 1px 3px rgba(90,60,30,.10);}
-div[data-testid="stChatMessage"] {background: #fbf6ea; border-radius: .6rem;}
-.stButton > button[kind="secondary"] {background: #fbf6ea; border-color: #c9b08a;}
-</style>""".replace("GRASS", GRASS), unsafe_allow_html=True)
+st.markdown(C.APP_CSS, unsafe_allow_html=True)
 
 STEPS = [
     ("ingesta", "1 · Ingesta", "📥", D.page_ingesta),
@@ -81,7 +56,7 @@ nav = st.navigation({"Flujo": [pages[k] for k, *_ in STEPS], "Trazabilidad": [pa
 with st.sidebar:
     st.divider()
     st.toggle("💬 Asistente IA", value=True, key="assistant_on")
-    models = list_models() or [LLM_MODEL]
+    models = C.cached_models() or [LLM_MODEL]
     if LLM_MODEL not in models:
         models = [LLM_MODEL] + models
     st.selectbox("Modelo local (Ollama)", models, index=models.index(st.session_state.get("llm_model", LLM_MODEL))

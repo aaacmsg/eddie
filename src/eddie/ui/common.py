@@ -16,8 +16,104 @@ from eddie.agents import outliers, quality, stats
 from eddie.config import LLM_MODEL
 from eddie.project import Project
 
-SEVERITY_COLOR = {"crítico": "#a83a26", "alto": "#b8581f", "medio": "#9a6f0c", "bajo": "#6f6352"}
-PLOT_TEMPLATE = "plotly_white"
+SEVERITY_COLOR = {"crítico": "#ff6b55", "alto": "#ff9c42", "medio": "#e8c547", "bajo": "#a8998a"}
+
+# ---- look & feel: dark walnut + bold green (palette validated for color-vision deficiency) ----
+CATEGORICAL = ["#3fa63a", "#4d8fe0", "#d48a1c", "#26a69a", "#e0604a", "#9a78e0", "#9c9a1c", "#d0609e"]
+SEQ = [[0, "#3a2e22"], [0.25, "#2f6128"], [0.5, "#408f33"], [0.75, "#62bb4a"], [1, "#c8ecb3"]]
+DIV = [[0, "#d9603a"], [0.25, "#c99a7f"], [0.5, "#6e5d4e"], [0.75, "#4aa596"], [1, "#4fd8c3"]]
+PLOT_TEMPLATE = "eddie_dark"
+
+
+def _register_template() -> None:
+    import plotly.graph_objects as go
+    import plotly.io as pio
+
+    axis = dict(gridcolor="rgba(246,241,234,0.08)", zerolinecolor="rgba(246,241,234,0.18)",
+                linecolor="rgba(246,241,234,0.18)", tickcolor="rgba(246,241,234,0.25)")
+    pio.templates[PLOT_TEMPLATE] = go.layout.Template(layout=dict(
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", colorway=CATEGORICAL,
+        font=dict(color="#efe6da", family="Segoe UI, Inter, system-ui, sans-serif"),
+        title=dict(font=dict(size=15, color="#f6f1ea")), xaxis=axis, yaxis=axis,
+        colorscale=dict(sequential=SEQ, diverging=DIV, sequentialminus=SEQ),
+        hoverlabel=dict(bgcolor="#1d140d", bordercolor="#4cbb3f", font=dict(color="#f6f1ea")),
+        legend=dict(bgcolor="rgba(0,0,0,0)"),
+        transition=dict(duration=350, easing="cubic-in-out")))
+    pio.templates.default = PLOT_TEMPLATE
+
+
+_register_template()
+
+APP_CSS = """<style>
+:root {--eddie-green:#4cbb3f; --eddie-green-2:#7ed36a; --eddie-wood:#3a2a1e; --eddie-wood-2:#4d3a2a;}
+.block-container {padding-top: 3.2rem; padding-bottom: 2rem;}
+@keyframes eddieIn {from {opacity:0; transform: translateY(10px);} to {opacity:1; transform:none;}}
+@keyframes eddiePulse {0%,100% {box-shadow:0 0 0 0 rgba(76,187,63,.0);} 50% {box-shadow:0 0 0 6px rgba(76,187,63,.18);}}
+@keyframes eddieShimmer {from {background-position: -400px 0;} to {background-position: 400px 0;}}
+/* content glides in on every render */
+.main .block-container > div [data-testid="stVerticalBlock"] > div {animation: eddieIn .38s ease-out both;}
+h1 {font-weight: 700 !important; letter-spacing: -.5px;}
+h1::after {content: ""; display: block; width: 64px; height: 4px; margin-top: .35rem; border-radius: 4px;
+  background: linear-gradient(90deg, #4cbb3f, #7ed36a); animation: eddieGrow .6s ease-out both;}
+@keyframes eddieGrow {from {width: 0;} to {width: 64px;}}
+h2, h3 {letter-spacing: -.2px;}
+/* metric tiles */
+[data-testid="stMetric"] {background: linear-gradient(160deg, #3a2a1e 0%, #2f2218 100%);
+  border: 1px solid #4d3a2a; border-left: 4px solid var(--eddie-green); border-radius: .8rem;
+  padding: .55rem .65rem; transition: transform .18s ease, box-shadow .18s ease, border-color .18s;}
+[data-testid="stMetric"]:hover {transform: translateY(-3px); border-color: var(--eddie-green);
+  box-shadow: 0 8px 22px rgba(0,0,0,.35), 0 0 0 1px rgba(76,187,63,.25);}
+[data-testid="stMetricValue"] {font-size: 1.12rem; color: #ffffff;}
+[data-testid="stMetricValue"] > div {overflow: visible !important; text-overflow: clip !important;}
+[data-testid="stMetricLabel"] p {font-size: .8rem; opacity: .85;}
+/* cards / bordered containers */
+div[data-testid="stVerticalBlockBorderWrapper"] {transition: transform .2s ease, box-shadow .2s ease, border-color .2s;}
+div[data-testid="stVerticalBlockBorderWrapper"]:hover {box-shadow: 0 10px 26px rgba(0,0,0,.35); border-color: #5f4a36;}
+/* buttons */
+.stButton > button, .stDownloadButton > button, [data-testid="stFormSubmitButton"] > button {
+  font-weight: 600; transition: transform .12s ease, box-shadow .2s ease, background .2s ease, border-color .2s;}
+.stButton > button:hover, .stDownloadButton > button:hover {transform: translateY(-1px);
+  border-color: var(--eddie-green); box-shadow: 0 4px 14px rgba(76,187,63,.25);}
+.stButton > button:active {transform: translateY(1px) scale(.98);}
+.stButton > button[kind="primary"] {background: linear-gradient(135deg, #4cbb3f, #2f8f2a); border: none; color: #fff;
+  box-shadow: 0 4px 14px rgba(76,187,63,.30);}
+.stButton > button[kind="primary"]:hover {background: linear-gradient(135deg, #5fd051, #359c2f);
+  box-shadow: 0 6px 20px rgba(76,187,63,.45);}
+/* section switcher (segmented control) and tabs */
+[data-testid="stButtonGroup"] button {transition: all .18s ease;}
+[data-testid="stButtonGroup"] button[aria-checked="true"], [data-testid="stButtonGroup"] button[kind*="Active"] {
+  background: var(--eddie-green) !important; color: #fff !important; border-color: var(--eddie-green) !important;
+  box-shadow: 0 3px 12px rgba(76,187,63,.35);}
+[data-testid="stButtonGroup"] button:hover {border-color: var(--eddie-green-2);}
+.stTabs [data-baseweb="tab-highlight"] {background: var(--eddie-green); height: 3px; transition: all .3s ease;}
+.stTabs [data-baseweb="tab"] {transition: color .15s ease;}
+.stTabs [data-baseweb="tab"]:hover {color: var(--eddie-green-2);}
+/* sidebar navigation */
+section[data-testid="stSidebar"] {border-right: 1px solid #3a2a1e;}
+[data-testid="stSidebarNavLink"], section[data-testid="stSidebar"] a[data-testid] {transition: background .15s ease, padding-left .18s ease;}
+section[data-testid="stSidebar"] a:hover {padding-left: 1.0rem; background: rgba(76,187,63,.10);}
+section[data-testid="stSidebar"] a[aria-current="page"] {background: rgba(76,187,63,.18) !important;
+  box-shadow: inset 3px 0 0 var(--eddie-green);}
+/* chat */
+div[data-testid="stChatMessage"] {background: #33251a; border: 1px solid #4d3a2a; border-radius: .9rem;
+  animation: eddieIn .3s ease-out both;}
+[data-testid="stChatInput"] textarea:focus {box-shadow: none;}
+[data-testid="stChatInput"]:focus-within {animation: eddiePulse 1.6s ease-in-out infinite; border-radius: .9rem;}
+/* loading: shimmer on spinners and skeletons */
+[data-testid="stSpinner"] > div {color: var(--eddie-green-2);}
+[data-testid="stSkeleton"] {background: linear-gradient(90deg, #33251a 0%, #47362a 50%, #33251a 100%) !important;
+  background-size: 800px 100% !important; animation: eddieShimmer 1.2s linear infinite;}
+/* toasts, expanders, dataframes */
+[data-testid="stToast"] {border-left: 4px solid var(--eddie-green); animation: eddieIn .25s ease-out both;}
+[data-testid="stExpander"] details {transition: border-color .2s ease;}
+[data-testid="stExpander"] details:hover {border-color: #5f4a36;}
+[data-testid="stExpander"] summary:hover {color: var(--eddie-green-2);}
+.stPlotlyChart {animation: eddieIn .45s ease-out both;}
+::-webkit-scrollbar {width: 10px; height: 10px;}
+::-webkit-scrollbar-thumb {background: #4d3a2a; border-radius: 8px;}
+::-webkit-scrollbar-thumb:hover {background: #2f8f2a;}
+@media (prefers-reduced-motion: reduce) {* {animation: none !important; transition: none !important;}}
+</style>"""
 
 
 # ------------------------------------------------------------------ project in session
@@ -107,7 +203,7 @@ def kpi_row(items: list[tuple[str, object, str | None]]) -> None:
 
 
 def severity_badge(sev: str, score: float) -> str:
-    color = SEVERITY_COLOR.get(sev, "#6f6352")
+    color = SEVERITY_COLOR.get(sev, "#a8998a")
     return (f"<span style='background:{color};color:white;padding:2px 8px;border-radius:10px;"
             f"font-size:0.75rem;font-weight:600'>{sev.upper()} · {score:.0f}</span>")
 
@@ -141,7 +237,7 @@ def render_chart(project: Project, spec: dict, key: str | None = None) -> None:
         fig = px.bar(vc, x=x, y="n", color=color, barmode="group")
     elif kind == "heatmap":
         c = stats.correlations(df)
-        fig = px.imshow(c["matrix"], x=c["columns"], y=c["columns"], color_continuous_scale="BrBG",
+        fig = px.imshow(c["matrix"], x=c["columns"], y=c["columns"], color_continuous_scale=DIV,
                         zmin=-1, zmax=1, text_auto=".2f")
     else:
         st.caption(f"Tipo de gráfico no soportado: {kind}")
@@ -180,6 +276,21 @@ def warm_up(model: str) -> bool:
     return True
 
 
+@st.cache_data(ttl=60, show_spinner=False)
+def cached_models() -> list[str]:
+    from eddie.llm.orchestrator import list_models
+
+    return list_models()
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def cached_feature_suggestions(key: str, pid: str) -> list[dict]:
+    from eddie.agents import features
+
+    p = Project.load(pid)
+    return features.suggest(p.data(), p.target, p.task, p.feature_steps, time_column=p.time_column)
+
+
 def llm_model() -> str:
     return st.session_state.get("llm_model", LLM_MODEL)
 
@@ -206,8 +317,12 @@ def explain_button(p: Project, topic: str, payload, key: str, label: str = "✨ 
 
 
 # ------------------------------------------------------------------ assistant chat
+@st.fragment
 def chat_panel(p: Project) -> None:
+    """A fragment: chatting reruns only this panel; the page reruns only if the assistant changed the project."""
     from eddie.llm.orchestrator import Orchestrator
+
+    p = Project.load(p.id)
 
     st.markdown("#### 💬 Asistente EDDIE")
     ok, msg = llm_ready()
@@ -222,7 +337,7 @@ def chat_panel(p: Project) -> None:
     if history and st.button("🧹 Limpiar conversación", key=f"clear_chat_{p.id}"):
         history.clear()
         save_chat(p, history)
-        st.rerun()
+        st.rerun(scope="fragment")
     box = st.container(height=520)
     with box:
         if not history:
@@ -267,7 +382,8 @@ def chat_panel(p: Project) -> None:
         reply = res.reply or (f"⚠️ Error del LLM: {res.error}" if res.error else "(sin respuesta)")
         history.append({"role": "assistant", "content": reply, "events": res.events, "route": res.route})
         save_chat(p, history)
-        st.rerun()
+        changed = any(tools.REGISTRY[e["tool"]].mutates for e in res.events if e["tool"] in tools.REGISTRY)
+        st.rerun(scope="app" if changed else "fragment")
 
 
 def jev_on() -> bool:

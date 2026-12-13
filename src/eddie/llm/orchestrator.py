@@ -7,6 +7,7 @@ and by recovering tool calls that the model writes as plain JSON text.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 from dataclasses import dataclass, field
@@ -87,7 +88,9 @@ class ChatResult:
 _JSON_CALL = re.compile(r"\{[^{}]*\"name\"\s*:\s*\"(\w+)\"[^{}]*\"(?:arguments|parameters)\"\s*:\s*(\{.*?\})\s*\}", re.S)
 
 
+@functools.lru_cache(maxsize=4)
 def _client(host: str | None = None):
+    """One client per host: building one sets up an SSL context (~0.8 s), so never per call."""
     import ollama
 
     return ollama.Client(host=host or OLLAMA_HOST)

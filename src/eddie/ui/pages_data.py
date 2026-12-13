@@ -243,22 +243,39 @@ def page_eda():
     C.kpi_row([("Filas", f"{q['rows']:,}", None), ("Columnas", q["columns"], None),
                ("Calidad", f"{q['quality_score']}/100", None), ("Nulos", f"{q['missing_pct']}%", None),
                ("Duplicados", f"{q['duplicate_pct']}%", None)])
+    _eda_sections(p.id)
+    st.page_link(st.session_state["pages"]["insights"], label="Siguiente: insights priorizados →", icon="💡")
+
+
+@st.fragment
+def _eda_sections(pid: str) -> None:
+    """Only the selected section is computed and drawn; interacting inside it reruns just this fragment."""
+    from eddie.ui import analysis_views as V
+
+    p = Project.load(pid)
+    key = C.state_key(p)
+    df = p.data()
     n_board = sum(1 for m in p.analyses if m["step"] == "eda")
     pending = len([r for r in V._cleaning(key, p.id) if r["id"] not in p.cleaning])
-    tabs = st.tabs([f"📌 Tablero ({n_board})", "📋 Dataset", "🔬 Columna", "🧮 Grupos", "🔗 Correlaciones",
-                    "📍 Outliers", "🧩 Segmentos", f"🧹 Limpieza ({pending})", "🎯 Objetivo"])
+    labels = [f"📌 Tablero ({n_board})", "📋 Dataset", "🔬 Columna", "🧮 Grupos", "🔗 Correlaciones",
+              "📍 Outliers", "🧩 Segmentos", f"🧹 Limpieza ({pending})", "🎯 Objetivo"]
+    choice = st.segmented_control("Sección", list(range(len(labels))), format_func=lambda i: labels[i],
+                                  default=st.session_state.get("eda_section", 0), key="eda_section_ctl",
+                                  label_visibility="collapsed")
+    sec = 0 if choice is None else choice
+    st.session_state["eda_section"] = sec
 
-    with tabs[0]:
+    if sec == 0:
         V.render_board(p, "eda")
-    with tabs[1]:
+    if sec == 1:
         V.view_dataset(p, "tab_dataset")
         V.pin_button(p, "dataset", {}, "Resumen del dataset", "dataset")
-    with tabs[2]:
+    if sec == 2:
         cols = [c for c in df.columns]
         col = st.selectbox("Columna", cols, key="eda_col")
         V.view_column(p, col, "tab_col")
         V.pin_button(p, "column", {"column": col}, f"Columna: {col}", f"col_{col}")
-    with tabs[3]:
+    if sec == 3:
         opts = V.group_columns(df)
         c1, c2 = st.columns([0.4, 0.6])
         by = c1.selectbox("Agrupar por", opts, key="eda_by")
@@ -267,11 +284,11 @@ def page_eda():
         if by:
             V.view_grouped(p, by, sel, "tab_grp")
             V.pin_button(p, "grouped", {"by": by, "columns": sel}, f"Por grupos: {by}", f"grp_{by}")
-    with tabs[4]:
+    if sec == 4:
         method = st.radio("Método", ["pearson", "spearman"], horizontal=True)
         V.view_correlations(p, method, "tab_corr")
         V.pin_button(p, "correlations", {"method": method}, f"Correlaciones ({method})", "corr")
-    with tabs[5]:
+    if sec == 5:
         V.view_outliers(p, "tab_out")
         V.pin_button(p, "outliers", {}, "Outliers y sus relaciones", "outliers")
         st.markdown("---")
@@ -286,17 +303,17 @@ def page_eda():
             pdf["anomalía"] = pdf["row"].isin(set(iso["row_index"])).map({True: "sí", False: "no"})
             pdf = pdf.sample(min(len(pdf), 5000), random_state=0)
             st.plotly_chart(px.scatter(pdf, x=a, y=b, color="anomalía", opacity=0.6,
-                                       color_discrete_map={"sí": "#b8502a", "no": "#b5a68a"})
+                                       color_discrete_map={"sí": "#e0604a", "no": "#6e5d4e"})
                             .update_layout(template=C.PLOT_TEMPLATE, height=420), width="stretch")
-    with tabs[6]:
+    if sec == 6:
         st.caption("Grupos naturales en tus datos (KMeans sobre variables numéricas estandarizadas). Útiles para "
                    "entender perfiles y, si son claros, como features del modelo.")
         kk = st.select_slider("Número de segmentos", ["auto", 2, 3, 4, 5, 6], value="auto", key="eda_k")
         V.view_segments(p, None if kk == "auto" else int(kk), "tab_seg")
         V.pin_button(p, "segments", {"k": None if kk == "auto" else int(kk)}, "Segmentos recomendados", "seg")
-    with tabs[7]:
+    if sec == 7:
         V.view_cleaning(p, "tab_clean")
-    with tabs[8]:
+    if sec == 8:
         if not p.target:
             st.caption("Define una variable objetivo para ver su relación con las demás.")
         else:
@@ -308,7 +325,6 @@ def page_eda():
                 st.dataframe(assoc, width="stretch", hide_index=True)
                 C.explain_button(p, "asociación de variables con el objetivo", assoc.head(12).to_dict("records"),
                                  "assoc")
-    st.page_link(st.session_state["pages"]["insights"], label="Siguiente: insights priorizados →", icon="💡")
 
 
 def _target_rate(df: pl.DataFrame, col: str, tgt: str) -> pd.DataFrame:
@@ -374,7 +390,7 @@ def page_features():
 
     t_sug, t_build, t_sql, t_steps = st.tabs(["✨ Sugeridas", "🧱 Constructor", "🧮 Expresión SQL", "📜 Pasos aplicados"])
     with t_sug:
-        sug = feat_agent.suggest(df, p.target, p.task, p.feature_steps, time_column=p.time_column)
+        sug = C.cached_feature_suggestions(C.state_key(p) + str(p.time_column), p.id)
         if not sug:
             st.success("No hay más sugerencias por ahora.")
         from eddie.llm import advisor
