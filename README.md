@@ -61,7 +61,8 @@ python -m eddie.mcp_server --http     # streamable HTTP en :8765
 
 - **Agentes deterministas** (`src/eddie/agents/`): calidad, estadística, outliers, insights, objetivo, features, recomendación, entrenamiento, explicabilidad. Todo número sale de aquí: reproducible y testeado.
 - **Orquestador LLM** (`src/eddie/llm/`): Qwen vía Ollama interpreta la intención, elige herramientas (tool calling) y explica resultados. Si Ollama no está, la app sigue funcionando.
-- **Registro de herramientas** (`src/eddie/tools.py`): las mismas 21 herramientas alimentan el chat de la app y el **servidor MCP**.
+- **Decisiones con Jev** (`src/eddie/llm/decide.py`, opcional): si defines `TYPESAFE_API_KEY`, [Jev](https://en.wikipedia.org/wiki/Jev_(AI_model)) (TypeSafe) decide en ~1 s qué herramienta debe usar el asistente, con probabilidad calibrada. Solo envía tu mensaje, el paso y los nombres de columnas. Sin clave, todo sigue en local.
+- **Registro de herramientas** (`src/eddie/tools.py`): las mismas 22 herramientas alimentan el chat de la app y el **servidor MCP**.
 - **Motores de entrenamiento**: nativo (scikit-learn / LightGBM / XGBoost) y **PyCaret** (imagen Docker, Python 3.11), con la misma interfaz.
 - **Runtime exportable** (`src/eddie/runtime/`): los pasos de features y el pipeline de modelo se copian tal cual al proyecto **Kedro** exportado; el resultado en producción es idéntico al de EDDIE.
 - **Trazabilidad**: cada decisión (usuario, EDDIE o LLM) queda en SQLite y en el reporte.

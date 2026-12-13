@@ -22,3 +22,8 @@ Supports Ollama tool calling and answers fast without "thinking" output. Configu
 
 ## 5. Decision log in SQLite
 One `workspace/eddie.db` with `decisions` and `runs` tables. Simple, local, queryable, exportable to the report.
+
+## 6. Jev as an optional, hosted decision layer
+**Context.** The architecture diagram has a Jev box. Jev (TypeSafe) is a hosted classifier-style model with calibrated probabilities; it has no local weights. The local Qwen often picks the wrong tool.
+**Decision.** `eddie.llm.decide` speaks Jev's question format (`noul`/`choice`/`score`). The orchestrator asks Jev which tool fits each chat message and restricts Qwen to it when confidence ≥ 0.6. It is enabled only when `TYPESAFE_API_KEY` is set and the sidebar toggle is on; only the message, step and column names are sent. Local routing with Qwen exists but is opt-in, because it was slow (12–25 s) and overconfident.
+**Consequence.** Better tool choice for about 1 s per message, at the cost of an external call. Without a key EDDIE behaves exactly as before and stays fully local.

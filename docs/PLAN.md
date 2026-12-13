@@ -31,6 +31,5 @@ The assistant chat is available on every step. It can answer questions, query th
 
 ## Out of scope for the MVP (backlog)
 - n8n workflow automation (the MCP server is the integration point; see `docs/INTEGRATIONS.md`)
-- "Jev" component from the architecture diagram (meaning unclear, see the open question in `docs/HANDOFF.md`)
 - Deep learning / time-series forecasting models
 - Multi-user auth

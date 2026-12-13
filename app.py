@@ -67,7 +67,18 @@ with st.sidebar:
                  if st.session_state.get("llm_model", LLM_MODEL) in models else 0, key="llm_model")
     ok, msg = C.llm_ready()
     st.caption(("🟢 " if ok else "🔴 ") + msg)
-    st.caption("Todo corre en local: los datos no salen de tu equipo.")
+    from eddie.llm.decide import jev_key
+
+    has_jev = bool(jev_key())
+    st.toggle("🧭 Enrutar con Jev (TypeSafe)", value=has_jev, key="jev_on", disabled=not has_jev,
+              help="Jev decide qué herramienta usa el asistente (~1 s). Envía a TypeSafe solo tu mensaje, "
+                   "el paso y los nombres de columnas; nunca filas de datos. Requiere TYPESAFE_API_KEY.")
+    if not has_jev:
+        st.caption("⚪ Jev sin clave (define TYPESAFE_API_KEY)")
+    if has_jev and st.session_state.get("jev_on"):
+        st.caption("Datos y modelos en local; el enrutado del chat consulta a Jev.")
+    else:
+        st.caption("Todo corre en local: los datos no salen de tu equipo.")
 
 page_fns = {key: C.with_assistant(fn) for key, _t, _i, fn in STEPS}
 page_fns["bitacora"] = C.with_assistant(M.page_bitacora)
