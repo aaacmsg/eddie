@@ -36,6 +36,7 @@ OPS: dict[str, tuple[tuple[str, ...], str]] = {
     "bin": (("column", "edges"), "Discretizar {column} en {edges}"),
     "sql_expr": (("expression", "name"), "{name} = {expression}"),
     "filter_rows": (("condition",), "Filtrar filas donde {condition} (solo entrenamiento)"),
+    "drop_duplicates": ((), "Eliminar filas duplicadas (solo entrenamiento)"),
     # time series: rows are ordered by `order_by` (and grouped by `group_by`, e.g. store or customer).
     # They only look at previous rows, so they never use the current value of the column.
     "lag": (("column", "order_by"), "{column} de {periods} período(s) atrás (orden: {order_by}{by})"),
@@ -209,6 +210,8 @@ def apply_step(df: pl.DataFrame, step: dict, mode: str = "train") -> pl.DataFram
             e = {"mean": prev.rolling_mean(w), "std": prev.rolling_std(w), "min": prev.rolling_min(w),
                  "max": prev.rolling_max(w), "sum": prev.rolling_sum(w)}[step.get("stat", "mean")]
         return _over_time(df, step, e, name)
+    if op == "drop_duplicates":
+        return df.unique(maintain_order=True) if mode == "train" else df
     if op == "filter_rows":
         if mode != "train":
             return df

@@ -61,16 +61,23 @@ with sync_playwright() as p:
     shot(pg, "02_objetivo")
 
     nav(pg, "3 · EDA")
-    shot(pg, "03_eda_calidad")
-    pg.get_by_role("tab", name="Numéricas").click()
+    shot(pg, "03_eda_tablero")
+    for tab, name in [("📋 Dataset", "dataset"), ("🔬 Columna", "columna"), ("🧮 Grupos", "grupos"),
+                      ("📍 Outliers", "outliers"), ("🧩 Segmentos", "segmentos"), ("🧹 Limpieza", "limpieza"),
+                      ("🎯 Objetivo", "objetivo")]:
+        pg.get_by_role("tab", name=tab).first.click()
+        settle(pg, 300)
+        shot(pg, f"03_eda_{name}")
+    # pin two analyses and answer one cleaning recommendation, then look at the board
+    pg.get_by_role("tab", name="📍 Outliers").first.click()
     settle(pg)
-    shot(pg, "03_eda_numericas")
-    pg.get_by_role("tab", name="Categóricas").click()
+    click_button(pg, "📌 Fijar en el tablero")
+    pg.get_by_role("tab", name="🧹 Limpieza").first.click()
     settle(pg)
-    shot(pg, "03_eda_categoricas")
-    pg.get_by_role("tab", name="Objetivo").click()
-    settle(pg)
-    shot(pg, "03_eda_objetivo")
+    click_button(pg, "✅ Sí, aplicar")
+    pg.get_by_role("tab", name="📌 Tablero").first.click()
+    settle(pg, 300)
+    shot(pg, "03_eda_tablero_lleno")
 
     nav(pg, "4 · Insights")
     shot(pg, "04_insights")

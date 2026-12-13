@@ -42,6 +42,8 @@ class Project:
     run_ids: list[str] = field(default_factory=list)
     best_run_id: str | None = None
     current_step: str = "ingesta"
+    analyses: list[dict] = field(default_factory=list)  # pinned analysis modules (board), each with a step
+    cleaning: dict = field(default_factory=dict)  # recommendation id -> {"accepted", "option", "reason", "ts"}
 
     # ---------- persistence ----------
     @property
@@ -158,6 +160,50 @@ class Project:
         self.save()
         self.log("features", "add_feature_step", rationale or describe_step(step), {"step": step}, actor)
         return out
+
+    # ---------- analysis board ----------
+    def add_analysis(self, module: dict, actor: str = "user") -> dict:
+        """Pin an analysis module ({"kind", "params", "title", "note", "step"}) to a step's board."""
+        mod = {"id": uuid.uuid4().hex[:8], "step": module.get("step") or self.current_step, "kind": module["kind"],
+               "params": module.get("params") or {}, "title": module.get("title") or module["kind"],
+               "note": module.get("note", ""), "created_by": actor,
+               "ts": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        self.analyses.append(mod)
+        self.save()
+        self.log(mod["step"], "add_analysis", f"{mod['title']}" + (f": {mod['note']}" if mod["note"] else ""),
+                 {"module": mod}, actor)
+        return mod
+
+    def remove_analysis(self, module_id: str, actor: str = "user") -> None:
+        mod = next((m for m in self.analyses if m["id"] == module_id), None)
+        if mod is None:
+            raise ValueError(f"Análisis '{module_id}' no existe")
+        self.analyses.remove(mod)
+        self.save()
+        self.log(mod["step"], "remove_analysis", mod["title"], {"module": mod}, actor)
+
+    # ---------- cleaning decisions (validated by the user: yes / no) ----------
+    def decide_cleaning(self, rec: dict, accept: bool, reason: str = "", option: int = 0,
+                        actor: str = "user") -> None:
+        """Record the user's yes/no on a cleaning recommendation; on yes apply its steps.
+        option 0 = the recommended action, n >= 1 = alternative n."""
+        steps = rec["steps"] if option == 0 else rec["alternatives"][option - 1]["steps"]
+        label = rec["action_label"] if option == 0 else rec["alternatives"][option - 1]["label"]
+        if accept:
+            for s in steps:
+                self.add_feature_step(s, f"Limpieza aceptada: {rec['title']} → {label}", actor=actor)
+        self.cleaning[rec["id"]] = {"accepted": accept, "option": option, "label": label, "title": rec["title"],
+                                    "reason": reason, "ts": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        self.save()
+        self.log("eda", "cleaning_accept" if accept else "cleaning_reject",
+                 f"{rec['title']} → {'SÍ' if accept else 'NO'}: {label}" + (f". Motivo: {reason}" if reason else ""),
+                 {"recommendation": rec["id"], "option": option, "steps": steps, "evidence": rec.get("evidence")},
+                 actor)
+
+    def reopen_cleaning(self, rec_id: str, actor: str = "user") -> None:
+        if self.cleaning.pop(rec_id, None) is not None:
+            self.save()
+            self.log("eda", "cleaning_reopen", f"Recomendación '{rec_id}' vuelve a estar pendiente", {}, actor)
 
     def remove_feature_step(self, index: int, actor: str = "user") -> None:
         step = self.feature_steps.pop(index)

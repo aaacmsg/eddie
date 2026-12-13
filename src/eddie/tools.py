@@ -19,7 +19,8 @@ from typing import Any, Callable, Literal
 
 import polars as pl
 
-from eddie.agents import explain, features, insights, outliers, quality, recommend, stats, target, training
+from eddie.agents import (analysis, explain, features, insights, outliers, quality, recommend, stats, target,
+                          training)
 from eddie.project import Project
 from eddie.runtime.features import OPS, describe_step
 
@@ -374,12 +375,156 @@ def schema(t: Tool, hidden: tuple[str, ...] = ("project", "actor")) -> dict:
 
 
 # Tools offered per UI step (small local models choose better from fewer tools)
-_COMMON = ["dataset_overview", "query_data", "make_chart", "column_details", "decision_log"]
+# =========================================================== modular analysis (EDA board + cleaning)
+ANALYSIS_KINDS = ("column", "grouped", "outliers", "segments", "cleaning", "chart", "query", "dataset",
+                  "correlations")
+
+
+def _check_cols(df, *cols):
+    missing = [c for c in cols if c and c not in df.columns]
+    return {"error": f"Columns not found: {missing}", "columns": df.columns} if missing else None
+
+
+@tool()
+def column_analysis(project: Project, column: str) -> dict:
+    """Deep dive of ONE column: distribution, nulls, outliers, relation to the target (by category or
+    quintile) and its cleaning recommendations. Shown to the user as a panel."""
+    df = project.data()
+    if err := _check_cols(df, column):
+        return err
+    r = analysis.column_report(df, column, project.target, project.task)
+    r["recommendations"] = [{k: x[k] for k in ("id", "title", "action_label", "reason")} for x in r["recommendations"]]
+    return {"analysis": {"kind": "column", "params": {"column": column}}, "result": r}
+
+
+@tool()
+def grouped_analysis(project: Project, by: str, columns: list[str] | None = None) -> dict:
+    """Grouped analysis: size, means of numeric columns and target rate/mean per group of `by`
+    (a categorical column), plus which variables differ significantly between groups (Kruskal-Wallis)."""
+    df = project.data()
+    if err := _check_cols(df, by, *(columns or [])):
+        return err
+    r = analysis.grouped(df, by, project.target, project.task, columns)
+    return {"analysis": {"kind": "grouped", "params": {"by": by, "columns": columns or []}},
+            "result": {"n_groups": r["n_groups"], "table": r["table"][:15], "differences": r["differences"][:8]}}
+
+
+@tool()
+def outlier_analysis(project: Project) -> dict:
+    """Percentage of outliers (IQR) per numeric column, which columns have outliers in the same rows
+    (co-occurrence, lift) and whether outliers relate to the target."""
+    r = analysis.outlier_relations(project.data(), project.target, project.task)
+    return {"analysis": {"kind": "outliers", "params": {}},
+            "result": {k: r[k] for k in ("columns", "related_pairs", "rows_with_any_pct", "rows_with_2plus_pct")}}
+
+
+@tool(slow=True)
+def segment_analysis(project: Project, k: int = 0) -> dict:
+    """Recommended cluster groups (KMeans on numeric columns): best number of segments by silhouette,
+    what distinguishes each segment and the target per segment. k=0 picks k automatically."""
+    r = analysis.segments(project.data(), project.target, project.task, k or None)
+    if "error" in r:
+        return r
+    return {"analysis": {"kind": "segments", "params": {"k": k or None}},
+            "result": {"k": r["k"], "silhouette": r["silhouette"], "verdict": r["verdict"],
+                       "segments": [{x: pr.get(x) for x in ("segment", "n", "pct", "traits", "target")}
+                                    for pr in r["profiles"]]}}
+
+
+@tool()
+def cleaning_plan(project: Project) -> dict:
+    """Pending data-cleaning recommendations (impute mean/median/mode, drop columns or rows, cap
+    outliers, deduplicate) with reasons and alternatives. Present them and ASK the user yes/no;
+    then call decide_cleaning with their answer."""
+    recs = [r for r in analysis.cleaning_plan(project.data(), project.target, project.task)
+            if r["id"] not in project.cleaning]
+    return {"analysis": {"kind": "cleaning", "params": {}},
+            "pending": [{"id": r["id"], "severity": r["severity"], "title": r["title"],
+                         "recommended": r["action_label"], "reason": r["reason"],
+                         "alternatives": [a["label"] for a in r["alternatives"]]} for r in recs],
+            "already_decided": len(project.cleaning)}
+
+
+@tool(mutates=True)
+def decide_cleaning(project: Project, recommendation_id: str, accept: bool, option: int = 0, reason: str = "",
+                    actor: str = "llm") -> dict:
+    """Record the USER's yes/no answer to a cleaning recommendation (only after they answered).
+    accept=true applies it. option 0 = recommended action, 1.. = alternative number. Logged."""
+    recs = {r["id"]: r for r in analysis.cleaning_plan(project.data(), project.target, project.task)}
+    rec = recs.get(recommendation_id)
+    if rec is None:
+        return {"error": f"Recommendation '{recommendation_id}' not pending", "pending": list(recs)}
+    if option < 0 or option > len(rec["alternatives"]):
+        return {"error": f"option must be 0..{len(rec['alternatives'])}"}
+    project.decide_cleaning(rec, accept, reason, option, actor=actor)
+    return {"ok": True, "recommendation": rec["title"], "accepted": accept,
+            "applied_steps": len(rec["steps"] if option == 0 else rec["alternatives"][option - 1]["steps"]) if accept else 0}
+
+
+@tool(mutates=True)
+def add_analysis(project: Project, kind: Literal["column", "grouped", "outliers", "segments", "cleaning", "chart",
+                                                 "query", "dataset", "correlations"],
+                 title: str = "", note: str = "", column: str = "", by: str = "", columns: list[str] | None = None,
+                 k: int = 0, chart_kind: str = "", x: str = "", y: str = "", color: str = "", sql: str = "",
+                 actor: str = "llm") -> dict:
+    """PIN an analysis panel to the current step's board so it stays visible (use when the user asks to
+    add/keep/show more analysis). column: column deep dive; grouped: by (+columns); outliers; segments (k);
+    cleaning; chart (chart_kind, x, y, color); query (sql over table `data`); dataset; correlations."""
+    df = project.data()
+    params: dict = {}
+    # small models often put the column in `columns`: accept it
+    if kind == "grouped" and not by and columns:
+        by, columns = columns[0], columns[1:]
+    if kind == "column" and not column and (columns or by):
+        column = (columns or [by])[0]
+    if kind == "column":
+        if err := _check_cols(df, column) or (None if column else {"error": "column required"}):
+            return err
+        params = {"column": column}
+    elif kind == "grouped":
+        if err := _check_cols(df, by, *(columns or [])) or (None if by else {"error": "by required"}):
+            return err
+        params = {"by": by, "columns": columns or []}
+    elif kind == "segments":
+        params = {"k": k or None}
+    elif kind == "chart":
+        res = make_chart(project, chart_kind or "histogram", x, y, color)
+        if "error" in res:
+            return res
+        params = {"chart": res["chart"]}
+    elif kind == "query":
+        res = query_data(project, sql)
+        if "error" in res:
+            return res
+        params = {"sql": sql}
+    elif kind == "correlations":
+        params = {"method": "spearman"}
+    default_titles = {"column": f"Columna: {column}", "grouped": f"Por grupos: {by}", "outliers": "Outliers y sus relaciones",
+                      "segments": "Segmentos recomendados", "cleaning": "Plan de limpieza", "chart": f"Gráfico {x} {y}".strip(),
+                      "query": "Consulta", "dataset": "Resumen del dataset", "correlations": "Correlaciones"}
+    mod = project.add_analysis({"kind": kind, "params": params, "title": title or default_titles[kind], "note": note},
+                               actor=actor)
+    return {"ok": True, "pinned": mod["title"], "id": mod["id"], "step": mod["step"],
+            "note": "Panel added to the board of this step."}
+
+
+@tool(mutates=True)
+def remove_analysis(project: Project, analysis_id: str, actor: str = "llm") -> dict:
+    """Remove a pinned analysis panel by id (see list in the project context)."""
+    try:
+        project.remove_analysis(analysis_id, actor=actor)
+    except ValueError as exc:
+        return {"error": str(exc), "pinned": [{"id": m["id"], "title": m["title"]} for m in project.analyses]}
+    return {"ok": True}
+
+
+_COMMON = ["dataset_overview", "query_data", "make_chart", "column_analysis", "add_analysis", "decision_log"]
 STEP_TOOLS: dict[str, list[str]] = {
     "ingesta": _COMMON + ["list_insights", "suggest_target"],
     "objetivo": _COMMON + ["suggest_target", "set_target", "target_analysis"],
-    "eda": _COMMON + ["list_insights", "correlations", "outlier_report", "target_analysis"],
-    "insights": _COMMON + ["list_insights", "add_feature", "target_analysis", "correlations"],
+    "eda": _COMMON + ["grouped_analysis", "outlier_analysis", "segment_analysis", "cleaning_plan",
+                      "decide_cleaning", "correlations", "target_analysis", "remove_analysis"],
+    "insights": _COMMON + ["list_insights", "add_feature", "target_analysis", "cleaning_plan", "decide_cleaning"],
     "features": _COMMON + ["suggest_features", "add_feature", "remove_feature", "list_insights"],
     "estrategia": _COMMON + ["recommend_strategy", "update_strategy", "train_models"],
     "entrenamiento": _COMMON + ["train_models", "finalize_model", "list_runs", "update_strategy"],

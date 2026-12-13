@@ -244,12 +244,20 @@ def chat_panel(p: Project) -> None:
                 st.markdown(prompt)
             with st.chat_message("assistant", avatar="🤖"):
                 status = st.status("Pensando…", expanded=False)
+
+                shown = st.container()
                 live = st.empty()
+                n_done = [0]
 
                 def on_event(ev):
                     if ev["status"] == "running":
                         status.update(label=f"Ejecutando `{ev['tool']}`…")
                         status.write(f"🔧 `{ev['tool']}` {json.dumps(ev['args'], ensure_ascii=False)[:200]}")
+                    elif ev["status"] == "done":  # show panels/charts now; the summary keeps streaming below
+                        n_done[0] += 1
+                        status.update(label="Redactando la respuesta…")
+                        with shown:
+                            _render_event(p, ev, f"live_{len(history)}_{n_done[0]}")
 
                 orch = Orchestrator(p, model=llm_model(),
                                     decisions="auto" if st.session_state.get("jev_on", True) else "off")
@@ -307,12 +315,34 @@ def save_chat(p: Project, history: list[dict], keep: int = 100) -> None:
 
 def _render_event(p: Project, ev: dict, key: str) -> None:
     res = ev.get("result") or {}
+    if isinstance(res, dict) and isinstance(res.get("analysis"), dict) and ev.get("tool") != "cleaning_plan":
+        from eddie.ui import analysis_views as V
+
+        a = res["analysis"]
+        try:
+            V.render_view(Project.load(p.id), a["kind"], a.get("params") or {}, f"chat_{key}")
+        except Exception as exc:
+            st.caption(f"(no se pudo dibujar el análisis: {exc})")
+    elif isinstance(res, dict) and res.get("pinned"):
+        st.caption(f"📌 Fijado en el tablero: **{res['pinned']}**")
     if isinstance(res, dict) and "chart" in res:
         render_chart(Project.load(p.id), res["chart"], key=f"chat_chart_{key}")
     elif isinstance(res, dict) and "data" in res and isinstance(res["data"], list):
         st.dataframe(pd.DataFrame(res["data"]), width="stretch", height=min(300, 40 + 35 * len(res["data"])))
     with st.expander(f"🔧 {ev['tool']}", expanded=False):
         st.json({"args": ev.get("args"), "result": res}, expanded=False)
+
+
+def _step_board() -> None:
+    """Panels pinned to this step (EDA shows its board in its own tab)."""
+    p = current_project()
+    if p is None or p.current_step == "eda" or not any(m["step"] == p.current_step for m in p.analyses):
+        return
+    from eddie.ui import analysis_views as V
+
+    st.divider()
+    st.subheader("📌 Análisis fijados en este paso")
+    V.render_board(p, p.current_step, empty_hint=False)
 
 
 def with_assistant(page_fn):
@@ -323,10 +353,12 @@ def with_assistant(page_fn):
             main, side = st.columns([0.64, 0.36], gap="medium")
             with main:
                 page_fn()
+                _step_board()
             with side:
                 chat_panel(current_project() or p)
         else:
             page_fn()
+            _step_board()
     runner.__name__ = page_fn.__name__
     return runner
 
