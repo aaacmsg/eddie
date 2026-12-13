@@ -180,7 +180,8 @@ def target_analysis(project: Project) -> dict:
 @tool()
 def suggest_features(project: Project) -> dict:
     """Suggested feature-engineering steps with reasons, plus the steps already applied."""
-    sug = features.suggest(project.data(), project.target, project.task, project.feature_steps)
+    sug = features.suggest(project.data(), project.target, project.task, project.feature_steps,
+                           time_column=project.time_column)
     return {"applied": [describe_step(s) for s in project.feature_steps],
             "suggestions": [{"index": i, "description": s["description"], "reason": s["reason"], "step": s["step"]}
                             for i, s in enumerate(sug[:10])]}
@@ -236,8 +237,9 @@ def recommend_strategy(project: Project) -> dict:
 @tool(mutates=True)
 def update_strategy(project: Project, models: list[str] | None = None, metric: str = "", cv_scheme: str = "",
                     folds: int = 0, fix_imbalance: bool | None = None, cluster_features: int = -1,
-                    engine: str = "", reason: str = "", actor: str = "llm") -> dict:
-    """Create or change the training strategy. Unset arguments keep the recommended/current value."""
+                    engine: str = "", calibration: str = "", reason: str = "", actor: str = "llm") -> dict:
+    """Create or change the training strategy. Unset arguments keep the recommended/current value.
+    calibration: 'sigmoid' or 'isotonic' to calibrate classifier probabilities, 'none' to remove it."""
     if not project.task:
         return {"error": "Set the target/task first"}
     st = dict(project.strategy) or recommend.default_strategy(
@@ -256,6 +258,8 @@ def update_strategy(project: Project, models: list[str] | None = None, metric: s
         st["cluster_features"] = cluster_features
     if engine:
         st["engine"] = engine
+    if calibration:
+        st["calibration"] = None if calibration == "none" else calibration
     project.set_strategy(st, reason, actor=actor)
     return {"ok": True, "strategy": st}
 

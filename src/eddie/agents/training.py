@@ -66,6 +66,8 @@ def model_spec(base: dict, model_key: str, strategy: dict, params: dict | None =
         if classes is not None and len(classes) == 2 and y is not None:
             pos = float(np.mean(y == 1))
             spec["pos_weight"] = round((1 - pos) / max(pos, 1e-6), 4)
+    if spec["task"] == "classification" and strategy.get("calibration") in M.CALIBRATION_METHODS:
+        spec["calibration"] = strategy["calibration"]
     if spec["task"] != "clustering" and strategy.get("cluster_features"):
         spec["cluster_features"] = int(strategy["cluster_features"])
     if model_key == "ensemble":
@@ -146,6 +148,7 @@ class NativeEngine:
             if progress:
                 progress(i, len(models), key)
             spec = model_spec(base, key, st, classes=classes, y=ytr)
+            spec.pop("calibration", None)  # ranking does not need it; applied when finalizing
             t0 = time.time()
             try:
                 res = cross_validate(M.build_pipeline(spec), Xtr, ytr, cv=cv, scoring=sc, n_jobs=-1,
@@ -183,7 +186,9 @@ class NativeEngine:
             progress(0, 3, "cv / tuning")
         space = M.param_distributions(model_key) if (tune and model_key != "ensemble") else {}
         if space:
-            search = RandomizedSearchCV(pipe, space, n_iter=int(st.get("tune_iter", 20)), cv=cv,
+            # tune the bare model (parameter names are model__*); calibration wraps it afterwards
+            bare = M.build_pipeline({k: v for k, v in spec.items() if k != "calibration"})
+            search = RandomizedSearchCV(bare, space, n_iter=int(st.get("tune_iter", 20)), cv=cv,
                                         scoring=sc[metric], n_jobs=-1, random_state=RANDOM_STATE,
                                         error_score=np.nan)
             search.fit(Xtr, ytr)
@@ -227,6 +232,7 @@ class NativeEngine:
                 curve = M.threshold_curve(y, proba[:, 1])
                 out["threshold_curve"] = curve
                 out["best_f1_threshold"] = max(curve, key=lambda r: r["f1"])["threshold"]
+                out["calibration"] = M.calibration_summary(y, proba[:, 1])
         else:
             out["metrics"] = M.compute_metrics(task, y, pred)
             n = min(500, len(y))

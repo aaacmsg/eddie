@@ -171,6 +171,17 @@ def diagnostics(run_id: str, shap_result: dict | None = None) -> list[dict]:
                         "detail": "Eliminarlas simplifica el modelo y el pipeline de producción: " + ", ".join(weak[:12]),
                         "action": {"type": "feature_step", "label": "Eliminar variables sin aporte y re-entrenar",
                                    "step": {"op": "drop", "columns": weak}}})
+    cal = m.get("calibration") or {}
+    if run["task"] == "classification" and cal.get("ece") is not None and run.get("engine") != "pycaret":
+        method = ((run.get("spec") or {}).get("model") or {}).get("calibration")
+        if cal["ece"] > 0.05 and not method:
+            out.append({"id": "uncalibrated", "severity": "medio",
+                        "title": f"Probabilidades poco calibradas (ECE={cal['ece']:.3f}, Brier={cal['brier']:.3f})",
+                        "detail": "Las probabilidades no coinciden con la frecuencia real: un 0.8 no significa 80%. "
+                                  "Importa si usarás la probabilidad para decidir (umbral, costos, priorizar). "
+                                  "La calibración sigmoide corrige esto sin cambiar el ranking.",
+                        "action": {"type": "strategy", "strategy": {"calibration": "sigmoid"},
+                                   "label": "Calibrar y re-entrenar"}})
     if not out:
         out.append({"id": "healthy", "severity": "bajo", "title": "Sin problemas evidentes",
                     "detail": "Métricas consistentes entre CV y holdout, sin sobreajuste marcado.", "action": None})

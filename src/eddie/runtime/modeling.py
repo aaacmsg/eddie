@@ -246,8 +246,35 @@ def build_pipeline(spec: dict) -> Pipeline:
                      else StackingRegressor(members, cv=3))
     else:
         model = make_estimator(spec["model_key"], task, spec.get("params"), cw, pw)
+    if task == "classification" and spec.get("calibration") in CALIBRATION_METHODS:
+        from sklearn.calibration import CalibratedClassifierCV
+
+        # probabilities that match observed frequencies (cross-fitted, so no extra data is needed)
+        model = CalibratedClassifierCV(model, method=spec["calibration"], cv=3)
     steps.append(("model", model))
     return Pipeline(steps)
+
+
+CALIBRATION_METHODS = ("sigmoid", "isotonic")
+
+
+def calibration_summary(y_true, proba_pos, bins: int = 10) -> dict:
+    """Reliability curve (quantile bins), Brier score and expected calibration error for a binary model."""
+    y = np.asarray(y_true, dtype=float)
+    p = np.asarray(proba_pos, dtype=float)
+    edges = np.unique(np.quantile(p, np.linspace(0, 1, bins + 1)))
+    idx = np.clip(np.searchsorted(edges, p, side="right") - 1, 0, max(len(edges) - 2, 0))
+    pred, true, counts = [], [], []
+    for b in range(max(len(edges) - 1, 1)):
+        m = idx == b
+        if m.any():
+            pred.append(round(float(p[m].mean()), 4))
+            true.append(round(float(y[m].mean()), 4))
+            counts.append(int(m.sum()))
+    n = max(len(p), 1)
+    ece = sum(c * abs(a - b) for a, b, c in zip(pred, true, counts)) / n
+    return {"prob_pred": pred, "prob_true": true, "counts": counts,
+            "brier": round(float(np.mean((p - y) ** 2)), 5), "ece": round(float(ece), 5)}
 
 
 # ------------------------------------------------------------------ data + CV
