@@ -30,6 +30,9 @@ Guía de herramientas:
 - Gráficos -> make_chart (histogram de una numérica: x=numérica, color=categórica).
 - Si el usuario pide fijar/definir/usar una variable objetivo -> llama a set_target (si no sabe cuál, primero suggest_target y en la siguiente llamada set_target con la mejor candidata). No basta con sugerir.
 - Si el usuario pide aplicar/eliminar/crear una feature -> add_feature; entrenar -> train_models.
+- Análisis puntual: una columna -> column_analysis; por grupos/categoría -> grouped_analysis; outliers y si se relacionan entre columnas -> outlier_analysis; segmentos/clusters -> segment_analysis.
+- Si pide AÑADIR / FIJAR / "agrega más análisis" / "muéstrame siempre" -> add_analysis (queda en el tablero del paso).
+- Limpieza (imputar, eliminar, recortar): llama cleaning_plan, presenta las recomendaciones con su motivo y PREGUNTA "¿aplico X? (sí/no)". Llama decide_cleaning SOLO cuando el usuario responda: sí -> accept=true; no -> accept=false con su motivo. Nunca decidas por él.
 
 Paso actual del flujo: {step}
 {context}"""
@@ -61,6 +64,11 @@ def project_context(project: Project, max_cols: int = 40) -> str:
         r = tracking.get_run(project.best_run_id)
         if r:
             lines.append(f"Mejor modelo: {r['model_name']} ({r['primary_metric']} holdout={r['holdout_score']})")
+    if project.analyses:
+        lines.append("Paneles fijados: " + "; ".join(f"[{m['id']}] {m['title']} ({m['step']})" for m in project.analyses[-10:]))
+    if project.cleaning:
+        lines.append(f"Limpieza: {sum(v['accepted'] for v in project.cleaning.values())} aceptadas, "
+                     f"{sum(not v['accepted'] for v in project.cleaning.values())} rechazadas")
     decs = tracking.list_decisions(project.id, 8)
     if decs:
         lines.append("Decisiones recientes: " + " | ".join(f"[{d['actor']}] {d['action']}: {d['rationale'][:80]}"
@@ -158,16 +166,25 @@ class Orchestrator:
         nudged = False
         fast = self._fast_path(history[-1]["content"] if history else "")
         route = None
-        if not fast and history and self.routing_enabled():
+        if not fast and history and self._PIN.search(history[-1]["content"]) and \
+                any(s["function"]["name"] == "add_analysis" for s in schemas):
+            # explicit "add/pin ... to the board": deterministic, no model needed to pick the tool
+            route = {"tool": "add_analysis", "confidence": 1.0, "backend": "regla", "model": "regla",
+                     "latency_ms": 0, "fallback": None, "apply": True}
+        elif not fast and history and self.routing_enabled():
             route = self.route(history[-1]["content"], schemas)
-            if route.get("apply"):
-                schemas = [s for s in schemas if s["function"]["name"] == route["tool"]]
-                if schemas:
-                    msgs[0]["content"] += (f"\nEl enrutador eligió la herramienta {route['tool']} para este mensaje: "
-                                           f"llámala con los argumentos adecuados.")
-                else:  # conceptual question: no tool schemas means a much shorter prompt (faster on CPU)
-                    msgs[0]["content"] += ("\nEste mensaje es conceptual: responde directamente, sin herramientas, "
-                                           "y sin inventar cifras del dataset.")
+        if route and route.get("apply") and route.get("backend") == "regla":
+            schemas = [s for s in schemas if s["function"]["name"] == "add_analysis"]
+            msgs[0]["content"] += ("\nEl usuario pide fijar un análisis en el tablero: llama add_analysis con el kind "
+                                   "adecuado (column, grouped, outliers, segments, cleaning, chart, query, dataset).")
+        elif route and route.get("apply"):
+            schemas = [s for s in schemas if s["function"]["name"] == route["tool"]]
+            if schemas:
+                msgs[0]["content"] += (f"\nEl enrutador eligió la herramienta {route['tool']} para este mensaje: "
+                                       f"llámala con los argumentos adecuados.")
+            else:  # conceptual question: no tool schemas means a much shorter prompt (faster on CPU)
+                msgs[0]["content"] += ("\nEste mensaje es conceptual: responde directamente, sin herramientas, "
+                                       "y sin inventar cifras del dataset.")
         if fast:
             name, args = fast
             ev = {"tool": name, "args": args, "result": tools.call(name, self.project, args, actor="llm")}
@@ -248,6 +265,9 @@ class Orchestrator:
                 "latency_ms": dec.latency_ms, "fallback": dec.fallback_reason,
                 "apply": (tool in names and conf >= self.ROUTE_MIN_CONFIDENCE)
                          or (tool == D.ANSWER_DIRECTLY and conf >= self.DIRECT_MIN_CONFIDENCE)}
+
+    _PIN = re.compile(r"\b(agrega|agregar|añade|añadir|fija|fijar|ancla|anclar|pin|pinea|deja|guarda|add)\b.*"
+                      r"\b(tablero|panel|board|fij[oa]s?)\b", re.I | re.S)
 
     _SET_TARGET = re.compile(r"\b(fija|fijar|define|definir|usa|usar|establece|establecer|set|use)\b.*"
                              r"\b(objetivo|target|variable a predecir)", re.I | re.S)

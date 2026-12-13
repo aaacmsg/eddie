@@ -233,6 +233,8 @@ def page_objetivo():
 
 # =================================================================== 3. EDA
 def page_eda():
+    from eddie.ui import analysis_views as V
+
     p = C.require_project("eda")
     st.header("3 · Análisis exploratorio")
     key = C.state_key(p)
@@ -241,84 +243,40 @@ def page_eda():
     C.kpi_row([("Filas", f"{q['rows']:,}", None), ("Columnas", q["columns"], None),
                ("Calidad", f"{q['quality_score']}/100", None), ("Nulos", f"{q['missing_pct']}%", None),
                ("Duplicados", f"{q['duplicate_pct']}%", None)])
-    tabs = st.tabs(["Calidad", "Numéricas", "Categóricas", "Correlaciones", "Outliers", "Objetivo"])
-    prof = pd.DataFrame(q["column_profile"])
+    n_board = sum(1 for m in p.analyses if m["step"] == "eda")
+    pending = len([r for r in V._cleaning(key, p.id) if r["id"] not in p.cleaning])
+    tabs = st.tabs([f"📌 Tablero ({n_board})", "📋 Dataset", "🔬 Columna", "🧮 Grupos", "🔗 Correlaciones",
+                    "📍 Outliers", "🧩 Segmentos", f"🧹 Limpieza ({pending})", "🎯 Objetivo"])
 
     with tabs[0]:
-        miss = prof[prof["null_pct"] > 0].sort_values("null_pct", ascending=False)
-        if len(miss):
-            st.plotly_chart(C.figure_bar_h(miss, "null_pct", "column", "% de nulos por columna"),
-                            width="stretch")
-        else:
-            st.success("Sin valores nulos.")
-        kinds = prof["kind"].value_counts().reset_index()
-        st.plotly_chart(px.pie(kinds, names="kind", values="count", title="Tipos semánticos", hole=0.5)
-                        .update_layout(height=300), width="stretch")
-        st.dataframe(prof.drop(columns=["top_values"]), width="stretch", hide_index=True)
-
-    desc = C.cached_describe(key, p.id)
+        V.render_board(p, "eda")
     with tabs[1]:
-        num = pd.DataFrame(desc["numeric"])
-        if num.empty:
-            st.caption("No hay columnas numéricas.")
-        else:
-            show = [c for c in ["column", "count", "mean", "std", "min", "p1", "p5", "p25", "p50", "p75", "p95", "p99",
-                                "max", "skew", "kurtosis", "suggested_transform"] if c in num]
-            st.dataframe(num[show], width="stretch", hide_index=True)
-            col = st.selectbox("Columna", num["column"].tolist(), key="eda_num_col")
-            color = p.target if p.task == "classification" else None
-            c1, c2 = st.columns(2)
-            with c1:
-                C.render_chart(p, {"kind": "histogram", "x": col, "color": color}, key="eda_hist")
-            with c2:
-                if p.task == "regression" and p.target and col != p.target:
-                    C.render_chart(p, {"kind": "scatter", "x": col, "y": p.target}, key="eda_scatter")
-                else:
-                    C.render_chart(p, {"kind": "box", "x": col, "y": None, "color": color}, key="eda_box")
-            row = num[num["column"] == col].iloc[0].to_dict()
-            nt = row.get("normality") or {}
-            st.caption(f"Normalidad ({nt.get('test')}): p = {nt.get('p_value')} → "
-                       f"{'compatible con normal' if nt.get('normal') else 'no normal'} · "
-                       f"transformación sugerida: {row.get('suggested_transform') or 'ninguna'}")
-
+        V.view_dataset(p, "tab_dataset")
+        V.pin_button(p, "dataset", {}, "Resumen del dataset", "dataset")
     with tabs[2]:
-        cats = desc["categorical"]
-        if not cats:
-            st.caption("No hay columnas categóricas.")
-        else:
-            names = [c["column"] for c in cats]
-            col = st.selectbox("Columna", names, key="eda_cat_col")
-            info = next(c for c in cats if c["column"] == col)
-            c1, c2 = st.columns(2)
-            with c1:
-                st.plotly_chart(C.figure_bar_h(pd.DataFrame(info["top"]), "count", "value", f"Top valores de {col}"),
-                                width="stretch")
-            with c2:
-                if p.task == "classification" and p.target and col != p.target:
-                    rate = _target_rate(df, col, p.target)
-                    st.plotly_chart(px.bar(rate, x=col, y="tasa", text="n",
-                                           title=f"Proporción de '{rate.attrs['pos']}' por {col}")
-                                    .update_layout(template=C.PLOT_TEMPLATE, height=360), width="stretch")
-                elif p.task == "regression" and p.target:
-                    C.render_chart(p, {"kind": "box", "x": col, "y": p.target}, key="eda_cat_box")
-            st.caption(f"{info['unique']} categorías · entropía normalizada {info['normalized_entropy']} · "
-                       f"{info['rare_categories']} categorías raras (<1%)")
-
+        cols = [c for c in df.columns]
+        col = st.selectbox("Columna", cols, key="eda_col")
+        V.view_column(p, col, "tab_col")
+        V.pin_button(p, "column", {"column": col}, f"Columna: {col}", f"col_{col}")
     with tabs[3]:
-        method = st.radio("Método", ["pearson", "spearman"], horizontal=True)
-        corr = C.cached_corr(key, p.id, method)
-        if len(corr["columns"]) >= 2:
-            fig = px.imshow(corr["matrix"], x=corr["columns"], y=corr["columns"], color_continuous_scale="RdBu_r",
-                            zmin=-1, zmax=1, text_auto=".2f" if len(corr["columns"]) <= 15 else False)
-            st.plotly_chart(fig.update_layout(height=520), width="stretch")
-            st.dataframe(pd.DataFrame(corr["top_pairs"][:10]), width="stretch", hide_index=True)
-        else:
-            st.caption("Se necesitan al menos 2 columnas numéricas.")
-
+        opts = V.group_columns(df)
+        c1, c2 = st.columns([0.4, 0.6])
+        by = c1.selectbox("Agrupar por", opts, key="eda_by")
+        num = V.analysis.numeric_columns(df, p.target)
+        sel = c2.multiselect("Variables a comparar (vacío = automáticas)", num, key="eda_by_cols")
+        if by:
+            V.view_grouped(p, by, sel, "tab_grp")
+            V.pin_button(p, "grouped", {"by": by, "columns": sel}, f"Por grupos: {by}", f"grp_{by}")
     with tabs[4]:
+        method = st.radio("Método", ["pearson", "spearman"], horizontal=True)
+        V.view_correlations(p, method, "tab_corr")
+        V.pin_button(p, "correlations", {"method": method}, f"Correlaciones ({method})", "corr")
+    with tabs[5]:
+        V.view_outliers(p, "tab_out")
+        V.pin_button(p, "outliers", {}, "Outliers y sus relaciones", "outliers")
+        st.markdown("---")
         uni, iso = C.cached_outliers(key, p.id)
-        st.dataframe(pd.DataFrame(uni), width="stretch", hide_index=True)
-        st.markdown(f"**Isolation Forest** (multivariado): {iso.get('n_anomalies', 0)} anomalías "
+        st.markdown(f"**Anomalías multivariadas** (Isolation Forest, combinan varias columnas): {iso.get('n_anomalies', 0)} anomalías "
                     f"({iso.get('pct', 0)}%) sobre {iso.get('n_scored', 0)} filas.")
         if iso.get("row_index") and len(iso["columns"]) >= 2:
             c1, c2 = st.columns(2)
@@ -330,8 +288,15 @@ def page_eda():
             st.plotly_chart(px.scatter(pdf, x=a, y=b, color="anomalía", opacity=0.6,
                                        color_discrete_map={"sí": "#c0392b", "no": "#95a5a6"})
                             .update_layout(template=C.PLOT_TEMPLATE, height=420), width="stretch")
-
-    with tabs[5]:
+    with tabs[6]:
+        st.caption("Grupos naturales en tus datos (KMeans sobre variables numéricas estandarizadas). Útiles para "
+                   "entender perfiles y, si son claros, como features del modelo.")
+        kk = st.select_slider("Número de segmentos", ["auto", 2, 3, 4, 5, 6], value="auto", key="eda_k")
+        V.view_segments(p, None if kk == "auto" else int(kk), "tab_seg")
+        V.pin_button(p, "segments", {"k": None if kk == "auto" else int(kk)}, "Segmentos recomendados", "seg")
+    with tabs[7]:
+        V.view_cleaning(p, "tab_clean")
+    with tabs[8]:
         if not p.target:
             st.caption("Define una variable objetivo para ver su relación con las demás.")
         else:
@@ -421,7 +386,7 @@ def page_features():
         for i, (s, r) in enumerate(zip(sug, rel)):
             c1, c2 = st.columns([0.06, 0.94])
             pre = s["priority"] >= 80 if r is None else (r >= 1.4 or s["priority"] >= 90)
-            if c1.checkbox("", key=f"sug_{i}_{describe_step(s['step'])}", value=pre,
+            if c1.checkbox("Aplicar", key=f"sug_{i}_{describe_step(s['step'])}", value=pre,
                            label_visibility="collapsed"):
                 chosen.append(s)
             badge = "" if r is None else (" · 🧭 recomendada" if r >= 1.4 else " · 🧭 opcional" if r >= 0.8

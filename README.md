@@ -24,7 +24,7 @@ Plataforma inteligente y multiagente, **100 % local**, que guía al usuario desd
 |---|---|
 | 1. Ingesta | Carga CSV / Parquet / Excel o conecta a una base de datos (SQLAlchemy) y elige tabla o consulta |
 | 2. Objetivo | Sugiere la variable objetivo y el tipo de problema (clasificación / regresión / clustering) y explica por qué |
-| 3. EDA | Calidad de datos, distribuciones, percentiles, normalidad, outliers (IQR, z-score, Isolation Forest), correlaciones |
+| 3. EDA | **Tablero modular**: análisis por dataset, por columna y por grupos; % de outliers y si se relacionan entre columnas o con el objetivo; segmentos (clusters) recomendados; **plan de limpieza** (imputar media/mediana/moda, eliminar, recortar) que confirmas con **sí / no** y queda en la bitácora. Pide al asistente *“agrega al tablero…”* y el panel se fija |
 | 4. Insights | Hallazgos **ordenados por importancia** (fuga de datos, desbalance, nulos, ...) con acción sugerida aplicable en un clic |
 | 5. Feature engineering | Features sugeridas y manuales (fechas, log, indicadores de nulos, ratios, expresiones SQL; **series de tiempo**: lags, medias móviles y diferencias por serie), declarativas y reproducibles |
 | 6. Estrategia | Algoritmos recomendados, esquema de validación, métrica, desbalance, **calibración de probabilidades**, ensambles, clusters como features |
@@ -66,7 +66,7 @@ python -m eddie.mcp_server --http     # streamable HTTP en :8765
 - **Agentes deterministas** (`src/eddie/agents/`): calidad, estadística, outliers, insights, objetivo, features, recomendación, entrenamiento, explicabilidad. Todo número sale de aquí: reproducible y testeado.
 - **Orquestador LLM** (`src/eddie/llm/`): Qwen vía Ollama interpreta la intención, elige herramientas (tool calling) y explica resultados. Si Ollama no está, la app sigue funcionando.
 - **Decisiones con Jev** (`src/eddie/llm/decide.py`, opcional): si defines `TYPESAFE_API_KEY`, [Jev](https://en.wikipedia.org/wiki/Jev_(AI_model)) (TypeSafe) decide en ~1 s qué herramienta debe usar el asistente y da una segunda opinión calibrada en cada paso: qué columna es el objetivo, si una fuga es real, qué features convienen y si el modelo está listo para producción. Nunca envía filas de datos (solo nombres de columnas, objetivo y métricas). Sin clave, todo sigue en local.
-- **Registro de herramientas** (`src/eddie/tools.py`): las mismas 22 herramientas alimentan el chat de la app y el **servidor MCP**.
+- **Registro de herramientas** (`src/eddie/tools.py`): las mismas 29 herramientas alimentan el chat de la app y el **servidor MCP**.
 - **Motores de entrenamiento**: nativo (scikit-learn / LightGBM / XGBoost) y **PyCaret** (imagen Docker, Python 3.11), con la misma interfaz.
 - **Runtime exportable** (`src/eddie/runtime/`): los pasos de features y el pipeline de modelo se copian tal cual al proyecto **Kedro** exportado; el resultado en producción es idéntico al de EDDIE.
 - **Trazabilidad**: cada decisión (usuario, EDDIE o LLM) queda en SQLite y en el reporte.

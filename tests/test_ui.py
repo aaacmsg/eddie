@@ -127,3 +127,36 @@ def test_pages_with_jev_advice(trained_project, monkeypatch):
     assert "Jev** elige **churned" in texts["objetivo"]
     assert "Jev preseleccionó" in texts["features"]
     assert "Listo para producción" in texts["exportar"]
+
+
+def test_eda_board_and_cleaning_clicks(trained_project):
+    """EDA tabs render; every board panel kind renders; yes/no on a cleaning card is applied and logged."""
+    from eddie import tracking
+    from eddie.llm import orchestrator
+    from eddie.project import Project
+
+    p = Project.load(trained_project.id)
+    p.set_step("eda")
+    for kind, params in [("dataset", {}), ("column", {"column": "satisfaction"}), ("grouped", {"by": "region"}),
+                         ("outliers", {}), ("segments", {"k": 3}), ("cleaning", {}), ("correlations", {}),
+                         ("query", {"sql": "SELECT region, COUNT(*) AS n FROM data GROUP BY region"}),
+                         ("chart", {"chart": {"kind": "histogram", "x": "age"}})]:
+        p.add_analysis({"kind": kind, "params": params, "title": kind, "step": "eda"})
+    p.add_analysis({"kind": "column", "params": {"column": "age"}, "title": "edad", "step": "features"})
+    at = st_testing.AppTest.from_file(APP, default_timeout=240)
+    at.session_state["project_id"] = p.id
+    at.session_state["llm_status"] = (False, "offline (test)")
+    at.session_state["llm_status_model"] = orchestrator.LLM_MODEL
+    at.session_state["_eddie_page"] = "eda"
+    at.run()
+    assert not at.exception, at.exception
+    yes = [b for b in at.button if b.label == "✅ Sí, aplicar"]
+    assert yes
+    yes[0].click()
+    at.run()
+    assert not at.exception, at.exception
+    assert any(d["action"] == "cleaning_accept" for d in tracking.list_decisions(p.id, 30))
+    at.session_state["_eddie_page"] = "features"
+    at.run()
+    assert not at.exception, at.exception
+    assert any("Análisis fijados" in str(h.value) for h in at.subheader)

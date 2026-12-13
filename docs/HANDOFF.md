@@ -19,6 +19,7 @@
 | Jev step advice | #11 | Jev second opinions on Objetivo, Insights, Features and Exportar; direct answers skip tools |
 | Speed | #12 | Streaming replies, model kept loaded (`EDDIE_KEEP_ALIVE`), warm-up on start, one `num_ctx` everywhere; conceptual questions: first text 33 s → 5 s with Jev |
 | Time series + calibration | #13 | lag / rolling / diff features per series (past rows only), store-sales demo (RMSE 197 → 128 with lags); probability calibration with reliability curve, Brier, ECE and a diagnostic |
+| Modular EDA | #15 | Analysis board per step (pin from tabs, ➕ form or the assistant), column / grouped / outlier-relations / segments analyses, cleaning plan with logged yes/no decisions; leakage-via-nulls detection |
 
 Tests: `python -m pytest` → 27 passed locally (2 skipped: PyCaret needs Python ≤ 3.11; live LLM needs `EDDIE_LLM_TESTS=1`). In Docker: full suite 26 passed + `tests/test_pycaret.py` 2 passed (about 10 min).
 

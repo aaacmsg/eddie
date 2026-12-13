@@ -14,6 +14,7 @@ How the diagram's layers map to code:
 | 3. Agentes especializados | Calidad de datos | `src/eddie/agents/quality.py` |
 | | Estadística (distribuciones, percentiles, normalidad, correlación) | `src/eddie/agents/stats.py` |
 | | Outliers (IQR, z-score, Isolation Forest) | `src/eddie/agents/outliers.py` |
+| | Análisis modular: columna, grupos, relaciones entre outliers, segmentos, plan de limpieza (sí/no) | `src/eddie/agents/analysis.py`, `src/eddie/ui/analysis_views.py` |
 | | Feature engineering | `src/eddie/agents/features.py` + `src/eddie/runtime/features.py` |
 | | Recomendación de modelos y validación | `src/eddie/agents/recommend.py` |
 | | Entrenamiento y evaluación (CV, métricas) | `src/eddie/agents/training.py`, `src/eddie/runtime/modeling.py` |
