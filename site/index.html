@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EDDIE · Análisis exploratorio asistido por IA</title>
+<meta name="description" content="EDDIE lleva un dataset crudo hasta un modelo explicado y exportado a Kedro, con EDA modular, asistente de IA local y cada decisión registrada.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌿</text></svg>">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-page="home">
+
+<nav class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html"><span class="logo">🌿</span>EDDIE</a>
+    <div class="nav-links">
+      <a href="#funciones">Funciones</a>
+      <a href="#flujo">Flujo</a>
+      <a href="guia.html" data-page="guia">Guías</a>
+      <a href="docs.html" data-page="docs">Documentación</a>
+      <a href="https://github.com/aaacmsg/eddie">GitHub</a>
+      <a class="btn primary small" data-open-app href="http://localhost:8501">Abrir EDDIE <span class="arrow">→</span></a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="blob a"></div><div class="blob b"></div><div class="blob c"></div><div class="grid-bg"></div>
+  <div class="wrap">
+    <div class="hero-grid">
+      <div class="reveal">
+        <span class="pill">✨ 100 % local · IA que explica, tú decides</span>
+        <h1>Del dataset crudo a un <span class="grad">modelo explicado</span>, paso a paso.</h1>
+        <p class="lead">EDDIE (Exploratory Data Analysis &amp; Intelligence Engine) combina un EDA modular, un asistente de IA que consulta tus datos y un flujo guiado hasta producción. Cada recomendación trae su porqué y cada decisión queda registrada.</p>
+        <div class="cta-row">
+          <a class="btn primary" data-open-app href="http://localhost:8501">🚀 Abrir EDDIE <span class="arrow">→</span></a>
+          <a class="btn" href="guia.html">📘 Ver la guía</a>
+        </div>
+        <div class="typing" id="typing" data-prompts='["agrega al tablero un análisis del abandono por región","calcula el % de outliers y si se relacionan entre columnas","¿qué limpieza me recomiendas?","grafica tenure_months por churned","entrena los modelos y explícame el mejor"]'>
+          💬 Pídeselo al asistente: <span class="prompt"></span><span class="caret"></span>
+        </div>
+        <p data-app-status style="color:var(--dim);font-size:.88rem;margin-top:10px;display:flex;gap:8px;align-items:center">
+          <span class="status-dot"></span><span class="status-text">Comprobando si EDDIE está corriendo…</span>
+        </p>
+      </div>
+      <div class="hero-visual reveal d2">
+        <div class="window">
+          <div class="bar"><i></i><i></i><i></i><span>localhost:8501 · 3 · EDA</span></div>
+          <img src="img/screens/03_eda_tablero.png" alt="Tablero de análisis de EDDIE" data-zoom>
+        </div>
+        <div class="float-card two">🧭 <b>Jev</b>: fuga muy probable en <code>cancellation_reason</code> · 89 %</div>
+        <div class="float-card one">🧹 ¿Imputar <b>tenure_months</b> con la mediana?
+          <div class="yn"><span class="y">✅ Sí</span><span class="n">❌ No</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat reveal"><b>9</b><span>pasos guiados, de la ingesta al export</span></div>
+      <div class="stat reveal d1"><b>29</b><span>herramientas para el asistente y MCP</span></div>
+      <div class="stat reveal d2"><b>100 %</b><span>local: tus datos no salen del equipo</span></div>
+      <div class="stat reveal d3"><b>Cada</b><span>decisión registrada en la bitácora</span></div>
+    </div>
+  </div>
+</header>
+
+<section id="funciones" class="alt">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="eyebrow">Qué hace</span>
+      <h2>Un analista de datos incansable, que siempre te pregunta antes.</h2>
+      <p class="lead">Agentes deterministas calculan cada número; la IA interpreta, conversa y explica. Tú confirmas lo que cambia tus datos.</p>
+    </div>
+    <div class="cards">
+      <div class="card reveal"><div class="ico">📌</div><h3>EDA modular</h3><p>Análisis del dataset, por columna y por grupos. Fija los paneles que te importan en un tablero, a mano o pidiéndoselo al asistente.</p></div>
+      <div class="card reveal d1"><div class="ico">🧹</div><h3>Limpieza con sí / no</h3><p>Imputar con media, mediana o moda, eliminar o recortar: cada propuesta explica el porqué y espera tu respuesta, que queda en la bitácora.</p></div>
+      <div class="card reveal d2"><div class="ico">📍</div><h3>Outliers y segmentos</h3><p>% de outliers por columna, si ocurren en las mismas filas, si se relacionan con el objetivo, y grupos (clusters) recomendados.</p></div>
+      <div class="card reveal"><div class="ico">🏋️</div><h3>AutoML transparente</h3><p>Leaderboard con validación cruzada, tuning, ensambles, calibración de probabilidades y umbral de decisión.</p></div>
+      <div class="card reveal d1"><div class="ico">🔬</div><h3>Explicabilidad</h3><p>SHAP, ROC, matriz de confusión, residuos y diagnósticos con «aplicar y re-entrenar» en un clic.</p></div>
+      <div class="card reveal d2"><div class="ico">📦</div><h3>Listo para producción</h3><p>Exporta un proyecto Kedro con los mismos pasos de features y el mismo pipeline: lo que ves es lo que corre.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="flujo">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="eyebrow">El flujo</span>
+      <h2>Nueve pasos, un asistente a tu lado en cada uno.</h2>
+      <p class="lead">Haz clic en un paso para verlo. El asistente sabe en qué paso estás y qué herramientas tienen sentido ahí.</p>
+    </div>
+    <div class="flow reveal">
+      <ol class="steps">
+        <li data-img="img/screens/01_ingesta.png" data-title="1 · Ingesta" data-text="Carga CSV, Parquet o Excel, conéctate a una base de datos o empieza con un ejemplo."><span class="n">1</span>Ingesta</li>
+        <li data-img="img/screens/02_objetivo_jev.png" data-title="2 · Objetivo" data-text="EDDIE sugiere la variable objetivo y el tipo de problema; Jev da una segunda opinión calibrada."><span class="n">2</span>Objetivo</li>
+        <li data-img="img/screens/03_eda_outliers.png" data-title="3 · EDA" data-text="Dataset, columnas, grupos, correlaciones, outliers, segmentos y plan de limpieza, en un tablero que tú armas."><span class="n">3</span>EDA</li>
+        <li data-img="img/screens/04_insights.png" data-title="4 · Insights" data-text="Hallazgos ordenados por importancia (fuga de datos, desbalance, nulos…) con la acción sugerida a un clic."><span class="n">4</span>Insights</li>
+        <li data-img="img/screens/05_features.png" data-title="5 · Features" data-text="Features sugeridas y manuales: fechas, logs, ratios, SQL y series de tiempo (lags, medias móviles)."><span class="n">5</span>Features</li>
+        <li data-img="img/screens/06_estrategia.png" data-title="6 · Estrategia" data-text="Algoritmos, validación, métrica, desbalance y calibración recomendados para tu problema."><span class="n">6</span>Estrategia</li>
+        <li data-img="img/screens/07_final.png" data-title="7 · Entrenamiento" data-text="Compara modelos con validación cruzada, afina el mejor y evalúalo en el holdout."><span class="n">7</span>Entrenamiento</li>
+        <li data-img="img/screens/08_explicabilidad.png" data-title="8 · Explicabilidad" data-text="SHAP, curvas, umbral y diagnósticos que explican qué aprendió el modelo y qué mejorar."><span class="n">8</span>Explicabilidad</li>
+        <li data-img="img/screens/09_exportar.png" data-title="9 · Exportar" data-text="Proyecto Kedro, modelo .joblib y reporte con todas las decisiones tomadas."><span class="n">9</span>Exportar</li>
+      </ol>
+      <div class="step-view">
+        <img id="step-img" src="img/screens/01_ingesta.png" alt="">
+        <div class="txt"><h3 id="step-title"></h3><p id="step-text"></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <div class="split reveal">
+      <div>
+        <span class="eyebrow">Asistente</span>
+        <h2>Pregunta en español. Recibe datos, gráficos y razones.</h2>
+        <p class="lead">Qwen corre en tu equipo con Ollama y usa las mismas herramientas que la interfaz: consulta los datos, dibuja gráficos, fija paneles y ejecuta pasos.</p>
+        <ul class="checks">
+          <li><b>Respuestas en streaming</b>: los paneles aparecen en cuanto la herramienta termina.</li>
+          <li><b>Enrutado con Jev</b> (opcional): elige la herramienta correcta en ~1 s.</li>
+          <li><b>Nunca cambia tus datos sin preguntarte</b>: las limpiezas esperan tu sí.</li>
+        </ul>
+      </div>
+      <div class="media"><img src="img/screens/11_chat.png" alt="Asistente de EDDIE respondiendo"></div>
+    </div>
+    <div class="split rev reveal">
+      <div>
+        <span class="eyebrow">Trazabilidad</span>
+        <h2>Cada decisión, con quién la tomó y por qué.</h2>
+        <p class="lead">Tus respuestas sí / no, los pasos de features, los modelos entrenados y las acciones del asistente quedan en una bitácora en SQLite y en el reporte exportado.</p>
+        <ul class="checks">
+          <li><b>Reabrir</b> cualquier decisión de limpieza y reconsiderarla.</li>
+          <li><b>Reproducible</b>: los pasos son declarativos y se exportan tal cual.</li>
+        </ul>
+      </div>
+      <div class="media"><img src="img/screens/03_eda_limpieza.png" alt="Recomendaciones de limpieza con sí / no"></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="band reveal">
+      <div>
+        <span class="eyebrow">Privacidad</span>
+        <h2>Tus datos se quedan contigo.</h2>
+        <p class="lead">El análisis, los modelos y el asistente corren en tu equipo. Si activas Jev, solo viajan tu mensaje, el paso y nombres de columnas o métricas: nunca filas de datos.</p>
+      </div>
+      <div>
+        <pre><span class="c"># Empieza en 3 comandos</span>
+ollama pull qwen2.5:3b
+pip install -e ".[dev,kedro]"
+eddie</pre>
+        <a class="btn primary" data-open-app href="http://localhost:8501">Abrir EDDIE <span class="arrow">→</span></a>
+        <a class="btn" href="docs.html#instalacion" style="margin-left:8px">Instalación</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>🌿 EDDIE · Proyecto final DSaIA-1GS242 · Cesar Santiago</span>
+    <span><a href="guia.html">Guías</a> · <a href="docs.html">Documentación</a> · <a href="https://github.com/aaacmsg/eddie">GitHub</a></span>
+  </div>
+</footer>
+
+<div class="overlay" id="start-modal">
+  <div class="modal">
+    <h3>🌿 Inicia EDDIE en tu equipo</h3>
+    <p style="color:var(--muted)">No encontramos la app en <code id="start-url">http://localhost:8501</code>. EDDIE corre en local (tus datos y el modelo de IA viven en tu equipo). Desde la carpeta del proyecto:</p>
+    <pre>eddie</pre>
+    <p style="color:var(--dim);font-size:.9rem">Abre esta página y la app a la vez. Alternativas: <code>streamlit run app.py</code> o <code>docker compose -f docker/compose.yml up</code>. ¿Primera vez? Mira la <a href="docs.html#instalacion">instalación</a>.</p>
+    <div class="row">
+      <button class="btn small" data-close>Cerrar</button>
+      <a class="btn primary small" id="open-anyway" href="http://localhost:8501" data-open-anyway>Abrir de todos modos →</a>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="lightbox"><img alt=""></div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

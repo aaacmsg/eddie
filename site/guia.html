@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guías · EDDIE</title>
+<meta name="description" content="Guías paso a paso de EDDIE: primer proyecto, tablero de EDA, limpieza con sí / no, asistente, entrenamiento, explicabilidad y export a Kedro.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌿</text></svg>">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-page="guia">
+
+<nav class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html"><span class="logo">🌿</span>EDDIE</a>
+    <div class="nav-links">
+      <a href="index.html#funciones">Funciones</a>
+      <a href="index.html#flujo">Flujo</a>
+      <a href="guia.html" data-page="guia">Guías</a>
+      <a href="docs.html" data-page="docs">Documentación</a>
+      <a href="https://github.com/aaacmsg/eddie">GitHub</a>
+      <a class="btn primary small" data-open-app href="http://localhost:8501">Abrir EDDIE <span class="arrow">→</span></a>
+    </div>
+  </div>
+</nav>
+
+<header class="doc-hero">
+  <div class="wrap reveal">
+    <span class="eyebrow">Guías</span>
+    <h1>Aprende EDDIE en 15 minutos.</h1>
+    <p class="lead">Recorridos cortos con el ejemplo de abandono de clientes. Cada guía dice qué botón pulsar y qué pedirle al asistente.</p>
+  </div>
+</header>
+
+<div class="wrap doc">
+  <aside class="toc">
+    <div class="group">Empezar</div>
+    <a href="#primer-proyecto">Tu primer proyecto</a>
+    <a href="#objetivo">Elegir el objetivo</a>
+    <div class="group">Explorar</div>
+    <a href="#tablero">El tablero de EDA</a>
+    <a href="#outliers">Outliers y segmentos</a>
+    <a href="#limpieza">Limpieza con sí / no</a>
+    <a href="#asistente">Hablar con el asistente</a>
+    <div class="group">Modelar</div>
+    <a href="#features">Features</a>
+    <a href="#entrenar">Entrenar y comparar</a>
+    <a href="#explicar">Explicar y ajustar</a>
+    <a href="#exportar">Exportar a producción</a>
+  </aside>
+
+  <article>
+    <section id="primer-proyecto" class="reveal">
+      <h2>1 · Tu primer proyecto</h2>
+      <p>Inicia EDDIE con <code>eddie</code> (o <code>streamlit run app.py</code>) y pulsa <b>Abrir EDDIE</b>. Llegas al paso <b>1 · Ingesta</b>.</p>
+      <ol>
+        <li>Abre la pestaña <b>🧪 Ejemplos</b> y elige <b>Abandono de clientes</b> → <span class="kbd">Usar este ejemplo</span>. Son 3 000 clientes con nulos, fechas, IDs, outliers y una fuga de datos escondida a propósito.</li>
+        <li>Con tus propios datos usa <b>📄 Archivo</b> (CSV, Parquet, Excel) o <b>🗄️ Base de datos</b> (cualquier URL de SQLAlchemy: elige una tabla o escribe una consulta).</li>
+        <li>Cada proyecto se guarda; vuelve a él desde <b>📁 Proyectos</b>.</li>
+      </ol>
+      <figure><img src="img/screens/01_ingesta.png" alt="Paso de ingesta"><figcaption>Ingesta: archivo, base de datos, ejemplos o proyectos guardados.</figcaption></figure>
+    </section>
+
+    <section id="objetivo" class="reveal">
+      <h2>2 · Elegir el objetivo</h2>
+      <p>Escribe en una frase qué quieres lograr (por ejemplo, «predecir qué clientes abandonarán»). EDDIE ordena las columnas candidatas a variable objetivo e infiere el tipo de problema: clasificación, regresión o clustering.</p>
+      <p>Con Jev activado aparece una <b>segunda opinión calibrada</b> sobre qué columna es el objetivo. Revisa la distribución y pulsa <span class="kbd">Confirmar objetivo</span>.</p>
+      <figure><img src="img/screens/02_objetivo_jev.png" alt="Sugerencia de objetivo"><figcaption>Candidatas a objetivo con la segunda opinión de Jev.</figcaption></figure>
+    </section>
+
+    <section id="tablero" class="reveal">
+      <h2>3 · El tablero de EDA</h2>
+      <p>El paso <b>3 · EDA</b> tiene secciones: <b>📌 Tablero</b>, <b>📋 Dataset</b>, <b>🔬 Columna</b>, <b>🧮 Grupos</b>, <b>🔗 Correlaciones</b>, <b>📍 Outliers</b>, <b>🧩 Segmentos</b>, <b>🧹 Limpieza</b> y <b>🎯 Objetivo</b>. Solo se calcula la que abres, así que moverse es instantáneo.</p>
+      <h3>Armar tu tablero</h3>
+      <ul>
+        <li>En cualquier sección pulsa <span class="kbd">📌 Fijar en el tablero</span> para guardar ese análisis.</li>
+        <li>En el tablero, <span class="kbd">➕ Añadir panel</span> crea uno nuevo (columna, grupos, outliers, segmentos, correlaciones, consulta SQL…).</li>
+        <li>O pídeselo al asistente: <q>agrega al tablero un análisis del abandono por tipo de contrato</q>.</li>
+        <li>Quita un panel con 🗑. Cada panel muestra quién lo creó (tú o el asistente).</li>
+      </ul>
+      <figure><img src="img/screens/03_eda_tablero.png" alt="Tablero de EDA"><figcaption>Un panel de outliers fijado en el tablero.</figcaption></figure>
+      <div class="callout"><b>Consejo:</b> los tableros existen en todos los pasos. Lo que fijes en Insights o Explicabilidad aparece en ese paso.</div>
+    </section>
+
+    <section id="outliers" class="reveal">
+      <h2>4 · Outliers y segmentos</h2>
+      <p><b>📍 Outliers</b> responde tres preguntas: qué % de cada columna es atípico (IQR), si los outliers <b>ocurren en las mismas filas</b> entre columnas (matriz Jaccard y pares con lift alto) y si se <b>relacionan con el objetivo</b> (tasa del objetivo en outliers vs. resto).</p>
+      <figure><img src="img/screens/03_eda_outliers.png" alt="Outliers y sus relaciones"><figcaption><code>monthly_charges</code> y <code>total_charges</code> tienen outliers en las mismas filas (lift 15.7).</figcaption></figure>
+      <p><b>🧩 Segmentos</b> propone grupos naturales (KMeans sobre variables numéricas estandarizadas), elige el número por silueta y describe cada grupo. Si la estructura es clara, un botón los usa como feature del modelo.</p>
+      <figure><img src="img/screens/03_eda_segmentos.png" alt="Segmentos recomendados"><figcaption>Segmentos en 2D (PCA) y su perfil frente al promedio.</figcaption></figure>
+    </section>
+
+    <section id="limpieza" class="reveal">
+      <h2>5 · Limpieza con sí / no</h2>
+      <p><b>🧹 Limpieza</b> lista recomendaciones con severidad, <b>el porqué</b> y alternativas:</p>
+      <table>
+        <tr><th>Situación</th><th>Recomendación</th></tr>
+        <tr><td>Columna ID o constante</td><td>Eliminar la columna</td></tr>
+        <tr><td>Nulos numéricos</td><td>Mediana si la columna es asimétrica, media si no</td></tr>
+        <tr><td>Nulos categóricos</td><td>Moda, o la categoría «desconocido» si son muchos</td></tr>
+        <tr><td>≥ 60 % de nulos</td><td>Eliminar (con indicador solo si los nulos informan)</td></tr>
+        <tr><td>Nulos que delatan el objetivo</td><td>Eliminar sin indicador: sería fuga de datos</td></tr>
+        <tr><td>Outliers no informativos</td><td>Recortar a los límites IQR</td></tr>
+        <tr><td>Outliers que predicen el objetivo</td><td>Conservarlos</td></tr>
+      </table>
+      <p>Elige la opción, escribe un motivo si quieres y pulsa <span class="kbd">✅ Sí, aplicar</span> o <span class="kbd">❌ No</span>. Un sí agrega un paso de features reproducible; ambas respuestas quedan en la <b>bitácora</b>. <span class="kbd">↩️ Reabrir</span> te deja reconsiderar.</p>
+      <figure><img src="img/screens/03_eda_limpieza.png" alt="Recomendaciones de limpieza"><figcaption>Cada recomendación espera tu respuesta.</figcaption></figure>
+      <div class="callout warn"><b>Importante:</b> el asistente puede proponer limpiezas, pero está instruido para registrar la decisión solo después de tu respuesta. Revisa la bitácora si algo no cuadra.</div>
+    </section>
+
+    <section id="asistente" class="reveal">
+      <h2>6 · Hablar con el asistente</h2>
+      <p>El panel <b>💬 Asistente EDDIE</b> está a la derecha en cada paso. Conoce tu proyecto y usa las mismas herramientas que la interfaz. Algunas ideas:</p>
+      <div class="prompts">
+        <div><q>¿qué variables explican el abandono?</q><span>Asociación con el objetivo</span></div>
+        <div><q>grafica tenure_months por churned</q><span>Dibuja el gráfico en el chat</span></div>
+        <div><q>calcula el % de outliers y si se relacionan entre columnas</q><span>Análisis de outliers</span></div>
+        <div><q>agrega al tablero un análisis por región</q><span>Fija un panel</span></div>
+        <div><q>¿qué limpieza me recomiendas?</q><span>Te pregunta sí / no</span></div>
+        <div><q>¿cuántos clientes con contrato mensual abandonaron?</q><span>Consulta SQL de solo lectura</span></div>
+        <div><q>elimina customer_id</q><span>Agrega un paso de features</span></div>
+        <div><q>entrena los modelos y explícame el mejor</q><span>Leaderboard + explicación</span></div>
+      </div>
+      <figure><img src="img/screens/11_chat.png" alt="Asistente"><figcaption>Las respuestas llegan en streaming; los paneles aparecen en cuanto la herramienta termina.</figcaption></figure>
+      <div class="callout"><b>Velocidad:</b> el modelo corre en tu CPU, así que una respuesta puede tardar de 30 s a 2 min. Los análisis en sí tardan menos de 2 s y se muestran primero. Con Jev activado, el enrutado toma ~1 s.</div>
+    </section>
+
+    <section id="features" class="reveal">
+      <h2>7 · Features</h2>
+      <p>En <b>5 · Features</b>, <b>✨ Sugeridas</b> trae pasos con su razón (y la opinión de Jev): partes de fechas, log de variables sesgadas, indicadores de nulos, ratios y, con datos temporales, <b>lags y medias móviles por serie</b> que solo usan filas anteriores. Marca las que quieras y pulsa <span class="kbd">Aplicar N seleccionadas</span>.</p>
+      <p><b>🧱 Constructor</b> y <b>🧮 Expresión SQL</b> crean pasos manuales; <b>📜 Pasos aplicados</b> los lista en orden. Todo paso es declarativo y se exporta tal cual a Kedro.</p>
+      <figure><img src="img/screens/05_features.png" alt="Features sugeridas"><figcaption>Features sugeridas con su razón.</figcaption></figure>
+    </section>
+
+    <section id="entrenar" class="reveal">
+      <h2>8 · Entrenar y comparar</h2>
+      <ol>
+        <li><b>6 · Estrategia</b> recomienda algoritmos, validación (estratificada o temporal), métrica, manejo de desbalance y calibración. Ajusta lo que quieras.</li>
+        <li><b>7 · Entrenamiento</b>: <span class="kbd">▶️ Comparar modelos</span> produce un leaderboard con validación cruzada.</li>
+        <li>Elige un modelo (o un ensamble) y pulsa <span class="kbd">🏁 Entrenar y evaluar en holdout</span>, con tuning opcional.</li>
+      </ol>
+      <figure><img src="img/screens/06_estrategia.png" alt="Estrategia"><figcaption>Estrategia recomendada para el problema.</figcaption></figure>
+    </section>
+
+    <section id="explicar" class="reveal">
+      <h2>9 · Explicar y ajustar</h2>
+      <p><b>8 · Explicabilidad</b> muestra importancia SHAP, matriz de confusión, curva ROC, residuos y diagnósticos (sobreajuste, fuga, features débiles). Muchos diagnósticos traen un botón de <b>aplicar y re-entrenar</b>.</p>
+      <ul>
+        <li><b>Umbral de decisión</b>: mueve el control y mira cómo cambian precisión y recall.</li>
+        <li><b>Calibración</b>: la curva de confiabilidad, el Brier y el ECE dicen si las probabilidades son fiables; si no, <span class="kbd">Calibrar y re-entrenar</span>.</li>
+      </ul>
+      <figure><img src="img/screens/08_calibracion.png" alt="Umbral y calibración"><figcaption>Umbral y curva de calibración.</figcaption></figure>
+    </section>
+
+    <section id="exportar" class="reveal">
+      <h2>10 · Exportar a producción</h2>
+      <p>En <b>9 · Exportar</b>, <span class="kbd">Generar proyecto Kedro</span> crea un proyecto con los mismos pasos de features y el mismo pipeline de modelo. También puedes descargar el modelo <code>.joblib</code> y un reporte Markdown con todas las decisiones. Con Jev, un aviso evalúa si el modelo está listo.</p>
+      <figure><img src="img/screens/09_exportar.png" alt="Exportar"><figcaption>Export con la evaluación de preparación de Jev.</figcaption></figure>
+      <p>La <b>📜 Bitácora de decisiones</b> (barra lateral) muestra todo lo que pasó en el proyecto y se puede exportar en JSON.</p>
+      <p><a class="btn primary" data-open-app href="http://localhost:8501">Probarlo ahora <span class="arrow">→</span></a></p>
+    </section>
+  </article>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>🌿 EDDIE · Proyecto final DSaIA-1GS242 · Cesar Santiago</span>
+    <span><a href="index.html">Inicio</a> · <a href="docs.html">Documentación</a> · <a href="https://github.com/aaacmsg/eddie">GitHub</a></span>
+  </div>
+</footer>
+
+<div class="overlay" id="start-modal">
+  <div class="modal">
+    <h3>🌿 Inicia EDDIE en tu equipo</h3>
+    <p style="color:var(--muted)">No encontramos la app en <code id="start-url">http://localhost:8501</code>. Desde la carpeta del proyecto:</p>
+    <pre>eddie</pre>
+    <p style="color:var(--dim);font-size:.9rem">Alternativas: <code>streamlit run app.py</code> o Docker. Ver <a href="docs.html#instalacion">instalación</a>.</p>
+    <div class="row">
+      <button class="btn small" data-close>Cerrar</button>
+      <a class="btn primary small" href="http://localhost:8501" data-open-anyway>Abrir de todos modos →</a>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="lightbox"><img alt=""></div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

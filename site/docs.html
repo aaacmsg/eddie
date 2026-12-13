@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documentación · EDDIE</title>
+<meta name="description" content="Instalación, configuración, arquitectura, herramientas, MCP, n8n, Jev y trazabilidad de EDDIE.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌿</text></svg>">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-page="docs">
+
+<nav class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html"><span class="logo">🌿</span>EDDIE</a>
+    <div class="nav-links">
+      <a href="index.html#funciones">Funciones</a>
+      <a href="index.html#flujo">Flujo</a>
+      <a href="guia.html" data-page="guia">Guías</a>
+      <a href="docs.html" data-page="docs">Documentación</a>
+      <a href="https://github.com/aaacmsg/eddie">GitHub</a>
+      <a class="btn primary small" data-open-app href="http://localhost:8501">Abrir EDDIE <span class="arrow">→</span></a>
+    </div>
+  </div>
+</nav>
+
+<header class="doc-hero">
+  <div class="wrap reveal">
+    <span class="eyebrow">Documentación</span>
+    <h1>Cómo instalar, configurar y extender EDDIE.</h1>
+    <p class="lead">Referencia técnica: requisitos, variables de entorno, arquitectura, las 29 herramientas, MCP, n8n, Jev y la bitácora.</p>
+  </div>
+</header>
+
+<div class="wrap doc">
+  <aside class="toc">
+    <div class="group">Puesta en marcha</div>
+    <a href="#instalacion">Instalación</a>
+    <a href="#docker">Docker y PyCaret</a>
+    <a href="#configuracion">Configuración</a>
+    <div class="group">Por dentro</div>
+    <a href="#arquitectura">Arquitectura</a>
+    <a href="#proyecto">Estado del proyecto</a>
+    <a href="#herramientas">Herramientas</a>
+    <div class="group">Integraciones</div>
+    <a href="#mcp">Servidor MCP</a>
+    <a href="#n8n">n8n</a>
+    <a href="#jev">Jev (TypeSafe)</a>
+    <div class="group">Calidad</div>
+    <a href="#trazabilidad">Trazabilidad</a>
+    <a href="#tests">Tests</a>
+  </aside>
+
+  <article>
+    <section id="instalacion" class="reveal">
+      <h2>Instalación</h2>
+      <p>Requisitos: Python ≥ 3.10 y <a href="https://ollama.com">Ollama</a> para el asistente (sin Ollama la app funciona, pero sin chat).</p>
+      <pre><span class="c"># 1. Modelo de lenguaje local</span>
+ollama pull qwen2.5:3b
+
+<span class="c"># 2. Entorno</span>
+git clone https://github.com/aaacmsg/eddie.git
+cd eddie
+python -m venv .venv
+.venv/Scripts/activate          <span class="c"># Windows (source .venv/bin/activate en Linux/Mac)</span>
+pip install -e ".[dev,kedro]"
+
+<span class="c"># 3. Iniciar: esta guía en :8500 y la app en :8501, y abre el navegador</span>
+eddie</pre>
+      <p><code>eddie</code> acepta <code>--no-browser</code>, <code>--site-port</code> y <code>--app-port</code>. Para solo la app: <code>streamlit run app.py</code>.</p>
+    </section>
+
+    <section id="docker" class="reveal">
+      <h2>Docker y PyCaret</h2>
+      <p>El motor PyCaret necesita Python 3.11; la imagen Docker lo incluye y usa el Ollama del equipo anfitrión.</p>
+      <pre>docker compose -f docker/compose.yml up --build
+<span class="c"># guía: http://localhost:8500 · app: http://localhost:8501 · MCP: http://localhost:8765/mcp</span></pre>
+    </section>
+
+    <section id="configuracion" class="reveal">
+      <h2>Configuración</h2>
+      <p>Todo se configura con variables de entorno:</p>
+      <table>
+        <tr><th>Variable</th><th>Por defecto</th><th>Para qué</th></tr>
+        <tr><td><code>EDDIE_HOME</code></td><td><code>./workspace</code></td><td>Carpeta de proyectos, modelos y la bitácora (compártela con el servidor MCP)</td></tr>
+        <tr><td><code>OLLAMA_HOST</code></td><td><code>http://localhost:11434</code></td><td>Servidor de Ollama</td></tr>
+        <tr><td><code>EDDIE_LLM_MODEL</code></td><td><code>qwen2.5:3b</code></td><td>Modelo del asistente (también elegible en la barra lateral)</td></tr>
+        <tr><td><code>EDDIE_NUM_CTX</code></td><td><code>8192</code></td><td>Tamaño de contexto (uno solo, para que Ollama no recargue el modelo)</td></tr>
+        <tr><td><code>EDDIE_KEEP_ALIVE</code></td><td><code>30m</code></td><td>Cuánto tiempo Ollama mantiene el modelo cargado</td></tr>
+        <tr><td><code>EDDIE_SAMPLE_ROWS</code></td><td><code>20000</code></td><td>Filas de muestra para estadísticas costosas (normalidad, Isolation Forest, SHAP)</td></tr>
+        <tr><td><code>EDDIE_RANDOM_STATE</code></td><td><code>42</code></td><td>Semilla global</td></tr>
+        <tr><td><code>TYPESAFE_API_KEY</code></td><td>(vacía)</td><td>Activa Jev; ver <a href="#jev">Jev</a></td></tr>
+        <tr><td><code>EDDIE_DECISIONS</code></td><td><code>auto</code></td><td><code>auto</code> | <code>jev</code> | <code>local</code></td></tr>
+        <tr><td><code>EDDIE_SITE_URL</code></td><td>la guía publicada</td><td>Enlace «Guía y documentación» de la app</td></tr>
+      </table>
+    </section>
+
+    <section id="arquitectura" class="reveal">
+      <h2>Arquitectura</h2>
+      <figure><img src="img/architecture.jpg" alt="Arquitectura de EDDIE"><figcaption>Cinco capas: presentación, orquestación, agentes especializados, procesamiento y almacenamiento, IA local.</figcaption></figure>
+      <p><b>Regla de diseño:</b> los agentes deterministas calculan; el LLM enruta y explica. Cada número que ves sale de código reproducible y testeado, no del modelo de lenguaje.</p>
+      <table>
+        <tr><th>Capa</th><th>Código</th></tr>
+        <tr><td>Interfaz: 9 pasos + chat</td><td><code>app.py</code>, <code>src/eddie/ui/</code></td></tr>
+        <tr><td>Orquestador (Qwen vía Ollama, tool calling)</td><td><code>src/eddie/llm/orchestrator.py</code></td></tr>
+        <tr><td>Decisiones tipadas (Jev)</td><td><code>src/eddie/llm/decide.py</code>, <code>advisor.py</code></td></tr>
+        <tr><td>Agentes: calidad, estadística, outliers, análisis modular, features, recomendación, entrenamiento, insights, explicabilidad</td><td><code>src/eddie/agents/</code></td></tr>
+        <tr><td>Registro de herramientas (chat + MCP)</td><td><code>src/eddie/tools.py</code></td></tr>
+        <tr><td>Runtime exportable (features + pipeline)</td><td><code>src/eddie/runtime/</code></td></tr>
+        <tr><td>Bitácora</td><td><code>src/eddie/tracking.py</code> (SQLite)</td></tr>
+      </table>
+      <pre>usuario ──> paso de Streamlit / chat
+              ├─ la interfaz llama a los agentes directamente
+              └─ chat → Orquestador (Qwen) ── tool calls ──> eddie.tools ──> agentes ──> Proyecto
+                                                     ▲                            │
+                              servidor MCP ──────────┘                            └─> bitácora (SQLite)</pre>
+    </section>
+
+    <section id="proyecto" class="reveal">
+      <h2>Estado del proyecto</h2>
+      <p>Un proyecto es una carpeta en <code>EDDIE_HOME</code>:</p>
+      <ul>
+        <li><code>project.json</code>: nombre, fuente, objetivo, tarea, pasos de features, estrategia, tableros, decisiones de limpieza y corridas.</li>
+        <li><code>data/raw.parquet</code>: el dataset ingerido, <b>nunca se modifica</b>.</li>
+        <li><code>models/&lt;run_id&gt;.joblib</code>: un pipeline por corrida.</li>
+      </ul>
+      <p>El dataset de modelado siempre se <b>deriva</b>: <code>raw.parquet</code> + pasos de features. Así cada estado es reproducible y exportable a Kedro sin diferencias.</p>
+    </section>
+
+    <section id="herramientas" class="reveal">
+      <h2>Herramientas</h2>
+      <p>Las mismas herramientas alimentan el chat de la app y el servidor MCP. Las que cambian el proyecto se registran en la bitácora.</p>
+      <table>
+        <tr><th>Grupo</th><th>Herramientas</th></tr>
+        <tr><td>Entender los datos</td><td><code>dataset_overview</code>, <code>column_details</code>, <code>list_insights</code>, <code>correlations</code>, <code>outlier_report</code>, <code>query_data</code>, <code>make_chart</code></td></tr>
+        <tr><td>Análisis modular</td><td><code>column_analysis</code>, <code>grouped_analysis</code>, <code>outlier_analysis</code>, <code>segment_analysis</code>, <code>add_analysis</code>, <code>remove_analysis</code></td></tr>
+        <tr><td>Limpieza</td><td><code>cleaning_plan</code>, <code>decide_cleaning</code> (solo tras tu respuesta)</td></tr>
+        <tr><td>Objetivo</td><td><code>suggest_target</code>, <code>set_target</code>, <code>target_analysis</code></td></tr>
+        <tr><td>Features</td><td><code>suggest_features</code>, <code>add_feature</code>, <code>remove_feature</code></td></tr>
+        <tr><td>Estrategia y entrenamiento</td><td><code>recommend_strategy</code>, <code>update_strategy</code>, <code>train_models</code>, <code>finalize_model</code>, <code>list_runs</code>, <code>set_threshold</code></td></tr>
+        <tr><td>Explicación y trazabilidad</td><td><code>explain_model</code>, <code>decision_log</code></td></tr>
+        <tr><td>Solo MCP</td><td><code>list_projects</code>, <code>create_project_from_file</code>, <code>create_project_from_sql</code>, <code>export_kedro</code></td></tr>
+      </table>
+    </section>
+
+    <section id="mcp" class="reveal">
+      <h2>Servidor MCP</h2>
+      <p>Cualquier cliente MCP (Claude Desktop, Claude Code, n8n u otro agente) puede recorrer el flujo completo.</p>
+      <pre>python -m eddie.mcp_server                      <span class="c"># stdio</span>
+python -m eddie.mcp_server --http --port 8765   <span class="c"># HTTP en http://127.0.0.1:8765/mcp</span></pre>
+      <p>Configuración de un cliente (<code>claude_desktop_config.json</code> o <code>.mcp.json</code>):</p>
+      <pre>{
+  "mcpServers": {
+    "eddie": {
+      "command": "C:/ruta/a/eddie/.venv/Scripts/python.exe",
+      "args": ["-m", "eddie.mcp_server"],
+      "env": { "EDDIE_HOME": "C:/ruta/a/eddie/workspace" }
+    }
+  }
+}</pre>
+      <div class="callout"><b>Mismo espacio de trabajo:</b> usa el mismo <code>EDDIE_HOME</code> en la app y en el servidor MCP para ver los mismos proyectos desde ambos lados. Las acciones vía MCP quedan con <code>actor=mcp</code>.</div>
+    </section>
+
+    <section id="n8n" class="reveal">
+      <h2>n8n</h2>
+      <p>En n8n, un nodo <b>AI Agent</b> con un <b>Ollama Chat Model</b> y un <b>MCP Client Tool</b> apuntando a <code>http://host.docker.internal:8765/mcp</code> puede automatizar flujos como:</p>
+      <ul>
+        <li><b>Re-entrenamiento nocturno:</b> Schedule Trigger → crear proyecto desde SQL, fijar objetivo, aplicar la estrategia recomendada, entrenar y finalizar.</li>
+        <li><b>Control de calidad:</b> Webhook con un archivo nuevo → <code>list_insights</code> → falla si hay hallazgos críticos.</li>
+      </ul>
+      <div class="callout warn"><b>Nota:</b> el lado de n8n no se probó en este MVP; el endpoint MCP que usa sí está cubierto por los tests.</div>
+    </section>
+
+    <section id="jev" class="reveal">
+      <h2>Jev (TypeSafe)</h2>
+      <p><a href="https://en.wikipedia.org/wiki/Jev_(AI_model)">Jev</a> no genera texto: responde preguntas tipadas (sí/no, elegir una opción, escala ordenada) con probabilidades calibradas, en ~1 s. Es un servicio en la nube y es <b>opcional</b>.</p>
+      <table>
+        <tr><th>Dónde</th><th>Qué decide</th></tr>
+        <tr><td>Chat</td><td>Qué herramienta debe usar el asistente, o si debe responder directamente (más rápido)</td></tr>
+        <tr><td>2 · Objetivo</td><td>Qué columna encaja con el objetivo de negocio</td></tr>
+        <tr><td>4 · Insights</td><td>Si una fuga de datos sospechada es real</td></tr>
+        <tr><td>5 · Features</td><td>Si cada paso sugerido conviene (recomendada / opcional / no conviene)</td></tr>
+        <tr><td>9 · Exportar</td><td>Si el modelo está listo para producción</td></tr>
+      </table>
+      <div class="callout"><b>Privacidad:</b> nunca se envían filas de datos. Solo tu mensaje, el paso, nombres de columnas, el objetivo y métricas agregadas. Las respuestas se guardan en caché por proyecto.</div>
+      <pre>setx TYPESAFE_API_KEY "&lt;tu clave&gt;"      <span class="c"># Windows; abre una terminal nueva</span>
+export TYPESAFE_API_KEY="&lt;tu clave&gt;"    <span class="c"># Linux / Mac</span></pre>
+      <p>En la barra lateral, el interruptor <b>🧭 Enrutar con Jev</b> lo activa o desactiva. Sin clave, todo sigue en local.</p>
+    </section>
+
+    <section id="trazabilidad" class="reveal">
+      <h2>Trazabilidad</h2>
+      <p>Toda acción que cambia el proyecto llama a <code>tracking.log_decision</code>: quién (tú, EDDIE, el asistente o MCP), qué, con qué parámetros y por qué. Se ve en <b>📜 Bitácora de decisiones</b>, se exporta en JSON y aparece en el reporte Markdown del export.</p>
+      <p>Las respuestas sí / no de limpieza se registran como <code>cleaning_accept</code> o <code>cleaning_reject</code> con tu motivo; fijar o quitar paneles como <code>add_analysis</code> / <code>remove_analysis</code>.</p>
+    </section>
+
+    <section id="tests" class="reveal">
+      <h2>Tests</h2>
+      <pre>python -m pytest                                  <span class="c"># agentes, modelado, herramientas/MCP, UI (AppTest), export Kedro</span>
+EDDIE_LLM_TESTS=1 python -m pytest -k live        <span class="c"># prueba en vivo con Ollama</span>
+docker run --rm eddie:latest python -m pytest tests/test_pycaret.py   <span class="c"># motor PyCaret</span></pre>
+      <p>Los tests normales nunca llaman a Jev (es de pago); <code>EDDIE_JEV_TESTS=1</code> habilita la prueba en vivo.</p>
+      <p><a class="btn" href="https://github.com/aaacmsg/eddie">Ver el código en GitHub →</a></p>
+    </section>
+  </article>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>🌿 EDDIE · Proyecto final DSaIA-1GS242 · Cesar Santiago</span>
+    <span><a href="index.html">Inicio</a> · <a href="guia.html">Guías</a> · <a href="https://github.com/aaacmsg/eddie">GitHub</a></span>
+  </div>
+</footer>
+
+<div class="overlay" id="start-modal">
+  <div class="modal">
+    <h3>🌿 Inicia EDDIE en tu equipo</h3>
+    <p style="color:var(--muted)">No encontramos la app en <code id="start-url">http://localhost:8501</code>. Desde la carpeta del proyecto:</p>
+    <pre>eddie</pre>
+    <p style="color:var(--dim);font-size:.9rem">Alternativas: <code>streamlit run app.py</code> o Docker. Ver <a href="#instalacion">instalación</a>.</p>
+    <div class="row">
+      <button class="btn small" data-close>Cerrar</button>
+      <a class="btn primary small" href="http://localhost:8501" data-open-anyway>Abrir de todos modos →</a>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="lightbox"><img alt=""></div>
+
+<script src="assets/site.js"></script>
+</body>
+</html>
