@@ -94,6 +94,9 @@ docker run --rm eddie:latest python -m pytest tests/test_pycaret.py   # motor Py
 En GitHub, el workflow [CI](.github/workflows/ci.yml) ejecuta la suite completa con Python 3.11 y 3.13 en cada PR y en cada push a `main`. Las pruebas que necesitan Ollama o la clave de Jev se omiten allí.
 
 ## Documentación
+- **[Specs](specs/)**: [outcome](specs/outcome.md) · [arquitectura original y final](specs/architecture.md) · [reglas de negocio](specs/business-rules.md) · [API](specs/api.md) · [criterios de aceptación](specs/acceptance-criteria.md) · [modelo de datos](specs/data-model.md)
+- **[AI Development Log](specs/ai-log.md)** · [Historial de cambios](CHANGELOG.md)
+- [Roles de los agentes](docs/AGENT_ROLES.md) (subagentes en `.claude/agents/`)
 - [Plan e hitos](docs/PLAN.md)
 - [Arquitectura](docs/ARCHITECTURE.md)
 - [Acuerdos de trabajo](docs/AGREEMENTS.md)
