@@ -106,3 +106,32 @@ def test_project_lifecycle_and_decisions(churn):
     q.remove_feature_step(0)
     assert "customer_id" in Project.load(p.id).data().columns
     assert Project.list_all()[0]["id"] == p.id
+
+
+def test_feature_steps_cannot_read_the_target(churn):
+    """Issue #46: a step may not read the current target value through any parameter."""
+    p = Project.create("guard", churn)
+    p.set_target("churned", "classification")
+    leaks = [
+        {"op": "product", "a": "churned", "b": "tenure_months", "name": "leak"},
+        {"op": "ratio", "a": "monthly_charges", "b": "churned", "name": "leak"},
+        {"op": "sql_expr", "expression": "churned * 2", "name": "leak"},
+        {"op": "sql_expr", "expression": "CASE WHEN churned = 1 THEN 1 ELSE 0 END", "name": "leak"},
+        {"op": "missing_indicator", "column": "churned"},
+        {"op": "drop", "columns": ["churned"]},
+    ]
+    for step in leaks:
+        with pytest.raises(ValueError):
+            p.add_feature_step(step)
+    assert p.feature_steps == []
+    p.add_feature_step({"op": "sql_expr", "expression": "total_charges / tenure_months", "name": "avg_charge"})
+    assert "avg_charge" in p.data().columns
+
+
+def test_add_feature_tool_reports_target_leak(churn):
+    from eddie import tools
+
+    p = Project.create("guard-tool", churn)
+    p.set_target("churned", "classification")
+    res = tools.call("add_feature", p, {"op": "sql_expr", "expression": "churned + 1", "name": "x"})
+    assert "error" in res and p.feature_steps == []
