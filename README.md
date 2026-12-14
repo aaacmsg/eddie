@@ -1,5 +1,7 @@
 # EDDIE: Exploratory Data Analysis & Intelligence Engine
 
+[![CI](https://github.com/aaacmsg/eddie/actions/workflows/ci.yml/badge.svg)](https://github.com/aaacmsg/eddie/actions/workflows/ci.yml)
+
 Plataforma inteligente y multiagente, **100 % local**, que guía al usuario desde un dataset crudo hasta un modelo de ML explicado y listo para producción, mediante una interfaz visual por pasos y un asistente en lenguaje natural (Ollama + Qwen).
 
 **🌐 Guía y documentación: [aaacmsg.github.io/eddie](https://aaacmsg.github.io/eddie/)**
@@ -88,6 +90,8 @@ python -m pytest                       # ~2 min: agentes, modelado, herramientas
 EDDIE_LLM_TESTS=1 python -m pytest -k live   # prueba en vivo con Ollama
 docker run --rm eddie:latest python -m pytest tests/test_pycaret.py   # motor PyCaret
 ```
+
+En GitHub, el workflow [CI](.github/workflows/ci.yml) ejecuta la suite completa con Python 3.11 y 3.13 en cada PR y en cada push a `main`. Las pruebas que necesitan Ollama o la clave de Jev se omiten allí.
 
 ## Documentación
 - **[Specs](specs/)**: [outcome](specs/outcome.md) · [arquitectura original y final](specs/architecture.md) · [reglas de negocio](specs/business-rules.md) · [API](specs/api.md) · [criterios de aceptación](specs/acceptance-criteria.md) · [modelo de datos](specs/data-model.md)

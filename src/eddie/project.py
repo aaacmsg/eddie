@@ -26,6 +26,26 @@ def _slug(text: str) -> str:
     return s[:40] or "project"
 
 
+def _target_reads(step: dict) -> set[str]:
+    """Columns a feature step reads at the current row (or modifies/drops).
+
+    lag/rolling of a column only look at *previous* rows, so their `column` is not a current read.
+    """
+    op = step.get("op")
+    cols: set[str] = set(step.get("columns") or [])
+    if step.get("column") and op not in ("lag", "rolling"):
+        cols.add(step["column"])
+    for key in ("a", "b", "group_by", "order_by"):
+        if isinstance(step.get(key), str) and step[key]:
+            cols.add(step[key])
+    if op == "sql_expr" and step.get("expression"):
+        try:
+            cols.update(pl.sql_expr(step["expression"]).meta.root_names())
+        except Exception:  # invalid expressions are rejected later by apply_steps
+            pass
+    return cols
+
+
 @dataclass
 class Project:
     id: str
@@ -147,11 +167,8 @@ class Project:
 
     def add_feature_step(self, step: dict, rationale: str = "", actor: str = "user") -> pl.DataFrame:
         validate_step(step)
-        # lag/rolling of the target create a new column from *previous* rows only: allowed
-        reads_past_only = step.get("op") in ("lag", "rolling")
-        if self.target and ((step.get("column") == self.target and not reads_past_only)
-                            or self.target in step.get("columns", [])):
-            raise ValueError("Feature steps cannot modify or drop the target column")
+        if self.target and self.target in _target_reads(step):
+            raise ValueError("Feature steps cannot modify, drop or read the current value of the target column")
         candidate = self.feature_steps + [step]
         out = apply_steps(self.raw(), candidate)  # raises if the step is invalid on this data
         if self.target and self.target not in out.columns:
