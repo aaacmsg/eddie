@@ -2,6 +2,7 @@
 
     eddie                      # site on :8500, app on :8501, opens the browser on the site
     eddie --no-browser --site-port 8600 --app-port 8601
+    eddie --no-ollama          # do not start a local Ollama when it is not running
     python -m eddie.launch
 
 The site (``site/``) is plain static HTML; images are served from ``docs/img`` under ``/img/``
@@ -13,10 +14,12 @@ from __future__ import annotations
 import argparse
 import functools
 import os
+import shutil
 import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -67,6 +70,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--host", default="localhost", help="Interface to bind (0.0.0.0 inside Docker).")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--no-app", action="store_true", help="Serve only the site.")
+    ap.add_argument("--no-ollama", action="store_true", help="Do not start Ollama if it is not running.")
     return ap.parse_args(argv)
 
 
@@ -74,6 +78,61 @@ def serve_site(host: str, port: int) -> ThreadingHTTPServer:
     server = ThreadingHTTPServer((host, port), functools.partial(SiteHandler))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
+
+
+def ollama_host() -> str:
+    return os.environ.get("OLLAMA_HOST", "http://localhost:11434")
+
+
+def ollama_up(host: str, timeout: float = 1.5) -> bool:
+    url = host if "://" in host else f"http://{host}"
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/api/version", timeout=timeout):
+            return True
+    except Exception:
+        return False
+
+
+def is_local(host: str) -> bool:
+    name = urlsplit(host if "://" in host else f"http://{host}").hostname or ""
+    return name in ("localhost", "127.0.0.1", "::1", "0.0.0.0")
+
+
+def ensure_ollama(host: str | None = None, wait: float = 10.0) -> str:
+    """Start ``ollama serve`` in the background if a local Ollama is not answering.
+
+    Returns one of: "up" (already running), "started", "slow" (launched but not answering yet),
+    "missing" (not installed), "remote" (host is not this machine: left alone).
+    """
+    host = host or ollama_host()
+    if ollama_up(host):
+        return "up"
+    if not is_local(host):
+        return "remote"
+    exe = shutil.which("ollama")
+    if not exe:
+        return "missing"
+    flags = 0
+    if sys.platform == "win32":
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+    subprocess.Popen([exe, "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, creationflags=flags, start_new_session=sys.platform != "win32")
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        if ollama_up(host):
+            return "started"
+        time.sleep(0.5)
+    return "slow"
+
+
+OLLAMA_NOTES = {
+    "up": "Ollama: en marcha",
+    "started": "Ollama: arrancado en segundo plano",
+    "slow": "Ollama: arrancando (el asistente se conectará solo en unos segundos)",
+    "missing": "Ollama: no instalado, el asistente estará apagado (https://ollama.com/download)",
+    "remote": "Ollama: servidor remoto, no se arranca desde aquí",
+    "skipped": "Ollama: no comprobado (--no-ollama)",
+}
 
 
 def start_app(host: str, port: int, site_url: str) -> subprocess.Popen:
@@ -91,6 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     shown = "localhost" if args.host in ("0.0.0.0", "") else args.host
     site_url = f"http://{shown}:{args.site_port}/"
     app_url = f"http://{shown}:{args.app_port}"
+    ollama = "skipped" if args.no_ollama or args.no_app else ensure_ollama()
     server = serve_site(args.host, args.site_port)
     app = None if args.no_app else start_app(args.host, args.app_port, site_url)
     query = "" if args.app_port == 8501 else f"?app={app_url}"
@@ -98,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     print(f"\n  EDDIE\n  Guía y documentación: {site_url}{query}\n  App:                  {app_url}\n"
-          "  Ctrl+C para salir.\n", flush=True)
+          f"  {OLLAMA_NOTES[ollama]}\n  Ctrl+C para salir.\n", flush=True)
     if not args.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open(site_url + query)).start()
     try:

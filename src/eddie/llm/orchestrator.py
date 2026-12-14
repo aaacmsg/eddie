@@ -96,12 +96,32 @@ def _client(host: str | None = None):
     return ollama.Client(host=host or OLLAMA_HOST)
 
 
+@functools.lru_cache(maxsize=4)
+def _probe_client(host: str | None = None):
+    """Short-timeout client for status checks, so a dead Ollama never stalls a page rerun."""
+    import ollama
+
+    return ollama.Client(host=host or OLLAMA_HOST, timeout=PROBE_TIMEOUT)
+
+
+PROBE_TIMEOUT = 3.0
+
+
+def offline_message(host: str | None = None, exc: Exception | None = None) -> str:
+    """Spanish, actionable message for an unreachable Ollama."""
+    where = host or OLLAMA_HOST
+    text = str(exc or "")
+    if exc is None or isinstance(exc, ConnectionError) or "connect" in text.lower():
+        return f"Ollama no está en marcha en {where}. Abre la app de Ollama o ejecuta `ollama serve`."
+    return f"Ollama no responde en {where}: {text}"
+
+
 def available(model: str = LLM_MODEL, host: str | None = None) -> tuple[bool, str]:
     """(is the model reachable?, message)."""
     try:
-        models = [m.model for m in _client(host).list().models]
+        models = [m.model for m in _probe_client(host).list().models]
     except Exception as exc:
-        return False, f"Ollama no responde en {host or OLLAMA_HOST}: {exc}"
+        return False, offline_message(host, exc)
     if not any(m == model or m.split(":")[0] == model or m == f"{model}:latest" for m in models):
         return False, f"Modelo '{model}' no descargado. Ejecuta: ollama pull {model}"
     return True, f"{model} listo"
@@ -109,7 +129,7 @@ def available(model: str = LLM_MODEL, host: str | None = None) -> tuple[bool, st
 
 def list_models(host: str | None = None) -> list[str]:
     try:
-        return [m.model for m in _client(host).list().models if "embed" not in m.model]
+        return [m.model for m in _probe_client(host).list().models if "embed" not in m.model]
     except Exception:
         return []
 

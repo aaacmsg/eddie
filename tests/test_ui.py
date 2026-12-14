@@ -160,3 +160,27 @@ def test_eda_board_and_cleaning_clicks(trained_project):
     at.run()
     assert not at.exception, at.exception
     assert any("Análisis fijados" in str(h.value) for h in at.subheader)
+
+
+def test_llm_status_recovers_when_ollama_starts(monkeypatch):
+    """A failed check is not sticky: once Ollama answers, the sidebar turns green without a restart."""
+    from eddie.llm import orchestrator
+    from eddie.ui import common
+
+    status = {"ok": False}
+    monkeypatch.setattr(orchestrator, "available",
+                        lambda model=None, host=None: (True, "listo") if status["ok"] else (False, "caído"))
+    monkeypatch.setattr(orchestrator, "list_models", lambda host=None: [orchestrator.LLM_MODEL] if status["ok"] else [])
+    monkeypatch.setattr(common, "LLM_RETRY_SECONDS", 0.0)
+    at = st_testing.AppTest.from_file(APP, default_timeout=120)
+    at.session_state["assistant_on"] = False
+    at.run()
+    assert not at.exception, at.exception
+    assert any("caído" in c.value for c in at.caption)
+    assert any(b.label == "🔄 Reintentar conexión" for b in at.button)
+    status["ok"] = True
+    next(b for b in at.button if b.label == "🔄 Reintentar conexión").click()
+    at.run()
+    assert not at.exception, at.exception
+    assert any("listo" in c.value for c in at.caption)
+    assert not any(b.label == "🔄 Reintentar conexión" for b in at.button)

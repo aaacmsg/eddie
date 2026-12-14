@@ -73,3 +73,46 @@ def test_site_server_serves_pages():
         assert urllib.request.urlopen(f"http://127.0.0.1:{port}/img/screens/01_ingesta.png").status == 200
     finally:
         server.shutdown()
+
+
+# ------------------------------------------------------------------ Ollama auto-start
+def test_no_ollama_flag():
+    assert launch.parse_args(["--no-ollama"]).no_ollama
+    assert not launch.parse_args([]).no_ollama
+
+
+def test_is_local():
+    assert launch.is_local("http://localhost:11434")
+    assert launch.is_local("127.0.0.1:11434")
+    assert not launch.is_local("http://host.docker.internal:11434")
+
+
+def _fake_popen(calls):
+    def popen(cmd, **kw):
+        calls.append(cmd)
+    return popen
+
+
+def test_ensure_ollama_starts_serve_when_down(monkeypatch):
+    calls, state = [], {"up": False}
+    monkeypatch.setattr(launch, "ollama_up", lambda host, timeout=1.5: state["up"] or bool(calls))
+    monkeypatch.setattr(launch.shutil, "which", lambda name: "C:/ollama/ollama.exe")
+    monkeypatch.setattr(launch.subprocess, "Popen", _fake_popen(calls))
+    assert launch.ensure_ollama("http://localhost:11434") == "started"
+    assert calls == [["C:/ollama/ollama.exe", "serve"]]
+
+
+def test_ensure_ollama_leaves_running_remote_and_missing_alone(monkeypatch):
+    calls = []
+    monkeypatch.setattr(launch.subprocess, "Popen", _fake_popen(calls))
+    monkeypatch.setattr(launch, "ollama_up", lambda host, timeout=1.5: True)
+    assert launch.ensure_ollama("http://localhost:11434") == "up"
+    monkeypatch.setattr(launch, "ollama_up", lambda host, timeout=1.5: False)
+    assert launch.ensure_ollama("http://host.docker.internal:11434") == "remote"
+    monkeypatch.setattr(launch.shutil, "which", lambda name: None)
+    assert launch.ensure_ollama("http://localhost:11434") == "missing"
+    assert calls == []
+
+
+def test_ollama_up_false_on_closed_port():
+    assert not launch.ollama_up("http://127.0.0.1:9", timeout=0.5)

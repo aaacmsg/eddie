@@ -61,6 +61,8 @@ pip install -e ".[dev,kedro]"
 eddie                         # o solo la app: streamlit run app.py
 ```
 
+> **¿Ollama no está en marcha?** `eddie` arranca `ollama serve` solo si Ollama está instalado y no responde (desactívalo con `--no-ollama`). Si abriste la app con `streamlit run`, abre la app de Ollama: la barra lateral vuelve a comprobar cada ~10 s, o pulsa **🔄 Reintentar conexión**.
+
 ### Con PyCaret (Docker, Python 3.11)
 ```bash
 docker compose -f docker/compose.yml up --build
