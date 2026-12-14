@@ -88,6 +88,8 @@ El humano define el problema, la arquitectura y las prioridades, revisa y decide
 | Revisión de código (rol en funcionamiento) | El subagente `code-reviewer` revisó el PR de specs (#43) y verificó 12 afirmaciones contra el código. Encontró 2 problemas importantes y 5 menores; su informe quedó como comentario en #43 | El developer aplicó los 7 puntos en #43 |
 | Error encontrado por el revisor | Los pasos de features podían leer el objetivo por `a`, `b` o `sql_expr` (fuga del objetivo). Issue #46 → PR #47 con prueba de regresión | 57 passed en la rama del arreglo |
 
+**Merges del 14-dic:** el director revisó los PRs #42–#45 y #47 y ordenó fusionarlos. El agente ejecutó los merges desde su cuenta (`aaacmsg`), en orden, después de que CI pasara en cada uno. Los commits de los PRs conservan el trailer `Co-Authored-By: Claude`, y los merge commits son del director.
+
 ## Problemas que aparecieron y cómo se corrigieron
 
 | Problema | Dónde | Corrección |
