@@ -90,6 +90,9 @@ docker run --rm eddie:latest python -m pytest tests/test_pycaret.py   # motor Py
 ```
 
 ## Documentación
+- **[Specs](specs/)**: [outcome](specs/outcome.md) · [arquitectura original y final](specs/architecture.md) · [reglas de negocio](specs/business-rules.md) · [API](specs/api.md) · [criterios de aceptación](specs/acceptance-criteria.md) · [modelo de datos](specs/data-model.md)
+- **[AI Development Log](specs/ai-log.md)** · [Historial de cambios](CHANGELOG.md)
+- [Roles de los agentes](docs/AGENT_ROLES.md) (subagentes en `.claude/agents/`)
 - [Plan e hitos](docs/PLAN.md)
 - [Arquitectura](docs/ARCHITECTURE.md)
 - [Acuerdos de trabajo](docs/AGREEMENTS.md)

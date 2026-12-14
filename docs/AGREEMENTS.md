@@ -8,6 +8,16 @@ Conventions for anyone (human or agent) working on EDDIE.
 - Commit messages: Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:`).
 - Tests (`pytest`) must pass before merging. PRs are merged with a merge commit so the branch history stays visible.
 - Never commit user data, trained models or the `workspace/` folder.
+- **Issue first.** Every branch starts from a GitHub issue with acceptance criteria; the PR closes it (`Closes #N`).
+- **The project director (human) merges.** Agents open PRs and post their review as a comment; they do not merge.
+- CI (`.github/workflows/ci.yml`) must be green before merging.
+
+## Identifying human and agent work
+- **Agent commits** carry the trailer `Co-Authored-By: Claude <noreply@anthropic.com>` and, when available, `Claude-Session: <url>`. In cloud sessions the commit author is `Claude <noreply@anthropic.com>`.
+- **Human commits** have no agent trailer.
+- **Issues** an agent implements are labelled `agente:claude`; issues registered after the fact are labelled `retroactivo`.
+- **PRs** fill the *Autoría* section of `.github/pull_request_template.md`: which role implemented it, who reviewed it, and any decision the agent took without the director.
+- Roles and phases: `docs/AGENT_ROLES.md`. Subagents: `.claude/agents/`. Workflow: `.claude/skills/milestone/SKILL.md`.
 
 ## Design agreements
 1. **Deterministic agents compute; the LLM explains and routes.** Statistics, tests, recommendations and training are plain Python (reproducible, testable). The LLM (Qwen via Ollama) interprets intent, picks tools, and explains results. The app is fully usable with the LLM off.
@@ -19,8 +29,9 @@ Conventions for anyone (human or agent) working on EDDIE.
 7. **Local-first.** No data leaves the machine. The LLM is Ollama on localhost.
 
 ## Language
-- Code, comments, docs: English.
+- Code, comments and technical docs: English.
 - UI text: Spanish (the course audience); the assistant answers in the user's language.
+- Course deliverables in Spanish: `specs/`, the AI development log, `CHANGELOG.md`, issues and PR descriptions.
 
 ## Environment notes (this dev machine)
 - Windows Smart App Control blocks uv-managed Pythons and some freshly built native wheels. The local venv uses the system Python 3.14 (`C:\Python314`) with `scikit-learn==1.7.2` (newer builds have a blocked DLL).
