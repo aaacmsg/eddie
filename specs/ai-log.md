@@ -12,8 +12,8 @@ Cómo se construyó EDDIE con agentes de IA, con el dueño del proyecto (Cesar S
 | Agente de desarrollo | Claude Code (modelo Claude Opus 5.5), con subagentes y herramientas por rol (ver [roles](#roles-de-los-agentes)) |
 | IA dentro del producto | Qwen 2.5 3B en Ollama (local) y Jev de TypeSafe (API, opcional) |
 | Commits del agente | 19 de 37 (los otros 18 son merges de PR). Todos llevan `Co-Authored-By: Claude` |
-| PRs | 18 integrados (#1–#18), más #42–#44 del 14-dic |
-| Issues | #19–#37 (registrados de forma retroactiva, uno por hito/PR) y #38–#41 |
+| PRs | 18 integrados (#1–#18), más #42–#45 y #47 del 14-dic |
+| Issues | #19–#37 (registrados de forma retroactiva, uno por hito/PR), #38–#41 y #46 (error encontrado en revisión) |
 | Pruebas | 10 en M1 → 59 al cierre (3 omitidas por diseño: PyCaret, Ollama en vivo, Jev en vivo) |
 | Tamaño | ~7 100 líneas de Python en `src/` y `app.py` |
 
@@ -84,7 +84,9 @@ El humano define el problema, la arquitectura y las prioridades, revisa y decide
 | CI | `.github/workflows/ci.yml`: pytest en Python 3.11 y 3.13 | Verde en GitHub Actions en el PR #42 |
 | Specs | `specs/` con outcome, arquitectura original y final, reglas de negocio, API, criterios de aceptación y modelo de datos; `tests/test_specs.py` | 59 passed; diagramas renderizados sin errores |
 | Este log y `CHANGELOG.md` | Reconstrucción desde git, PRs y handoff | Fechas y números cotejados con `git log` y los PRs |
-| Roles | `docs/AGENT_ROLES.md`, subagentes en `.claude/agents/`, plantillas de issue y PR | PR #45 |
+| Roles | `docs/AGENT_ROLES.md`, 7 subagentes en `.claude/agents/`, skill `milestone`, plantillas de issue y PR | `tests/test_agent_roles.py`; PR #45 |
+| Revisión de código (rol en funcionamiento) | El subagente `code-reviewer` revisó el PR de specs (#43) y verificó 12 afirmaciones contra el código. Encontró 2 problemas importantes y 5 menores; su informe quedó como comentario en #43 | El developer aplicó los 7 puntos en #43 |
+| Error encontrado por el revisor | Los pasos de features podían leer el objetivo por `a`, `b` o `sql_expr` (fuga del objetivo). Issue #46 → PR #47 con prueba de regresión | 57 passed en la rama del arreglo |
 
 ## Problemas que aparecieron y cómo se corrigieron
 
@@ -100,6 +102,8 @@ El humano define el problema, la arquitectura y las prioridades, revisa y decide
 | El emoji del banner tumbaba el lanzador en consolas cp1252 de Windows | PR #18 | Corregido |
 | La primera publicación de GitHub Pages falló | Actions, 13-dic | Se relanzó manualmente y pasó |
 | Riesgo de llamar a la API de pago en las pruebas | PR #10 | `tests/conftest.py` bloquea Jev salvo con `EDDIE_JEV_TESTS=1` |
+| Los pasos de features podían usar el objetivo en `a`, `b` o `sql_expr` (fuga del objetivo); la regla RN-13 lo daba por bloqueado | Revisión del agente `code-reviewer` en #43, 14-dic | Issue #46, corrección y prueba en #47 |
+| La prueba de specs solo buscaba nombres y no detectaba cambios de parámetros | Misma revisión | Compara la tabla generada desde el código con la spec (#43) |
 
 ## Cómo se aseguró la calidad con IA
 - **Los números no los inventa el LLM** (ADR 0001 §2): salen de agentes deterministas con pruebas; el LLM explica y enruta.
@@ -115,6 +119,7 @@ El humano define el problema, la arquitectura y las prioridades, revisa y decide
 3. Las pruebas pasaban mientras la interfaz se veía mal: el recorrido en navegador encontró defectos que las pruebas no ven.
 4. Pedir al agente que escriba "Known gaps" y "decisiones tomadas sin ti" hace que la revisión humana sea rápida y honesta.
 5. Los issues deben crearse **antes** del trabajo, no después: aquí se registraron de forma retroactiva.
+6. Un agente revisor con un rol distinto al que escribió el código encuentra errores que el autor no vio: el primer uso del `code-reviewer` destapó una fuga del objetivo que llevaba días en `main` con todas las pruebas en verde.
 
 ## Pendiente de completar por el director
 - [ ] Prompts o instrucciones exactas que diste al inicio de cada sesión.

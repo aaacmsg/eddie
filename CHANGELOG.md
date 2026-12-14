@@ -9,6 +9,8 @@ Cambios notables de EDDIE. Formato basado en [Keep a Changelog](https://keepacha
 - AI Development Log (`specs/ai-log.md`) y este changelog ([#44](https://github.com/aaacmsg/eddie/pull/44)).
 - Roles de los agentes de desarrollo, subagentes en `.claude/agents/` y plantillas de issue y PR ([#45](https://github.com/aaacmsg/eddie/pull/45)).
 - Issues #19–#37 registrados de forma retroactiva para cada hito y PR.
+### Corregido
+- Los pasos de features ya no pueden leer el objetivo por `a`, `b`, `group_by`, `order_by` ni dentro de `sql_expr`; antes eso filtraba la etiqueta a las features. Lo encontró el agente `code-reviewer` ([#47](https://github.com/aaacmsg/eddie/pull/47), issue #46).
 
 ## [0.2.0] · 2026-12-13
 ### Agregado
