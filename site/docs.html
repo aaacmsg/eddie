@@ -54,7 +54,7 @@
   <article>
     <section id="instalacion" class="reveal">
       <h2>Instalación</h2>
-      <p>Requisitos: Python ≥ 3.10 y <a href="https://ollama.com">Ollama</a> para el asistente (sin Ollama la app funciona, pero sin chat).</p>
+      <p>Requisitos: Python ≥ 3.10 y <a href="https://ollama.com">Ollama</a> para el asistente (sin Ollama la app funciona, pero sin chat). El comando <code>eddie</code> arranca <code>ollama serve</code> si Ollama está instalado y no responde (<code>--no-ollama</code> lo evita); si Ollama arranca más tarde, la app se reconecta sola en unos segundos o con <b>🔄 Reintentar conexión</b>.</p>
       <pre><span class="c"># 1. Modelo de lenguaje local</span>
 ollama pull qwen2.5:3b
 

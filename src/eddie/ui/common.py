@@ -256,13 +256,42 @@ def apply_action(p: Project, action: dict, rationale: str) -> None:
         p.set_strategy(st_, rationale, actor="user")
 
 
+LLM_RETRY_SECONDS = 10.0
+
+
 def llm_ready() -> tuple[bool, str]:
+    """Cached LLM status. A success sticks for the session; a failure is re-checked every
+    LLM_RETRY_SECONDS so the app recovers by itself when Ollama starts after it."""
+    import time
+
     from eddie.llm.orchestrator import available
 
-    if "llm_status" not in st.session_state or st.session_state.get("llm_status_model") != llm_model():
-        st.session_state["llm_status"] = available(llm_model())
-        st.session_state["llm_status_model"] = llm_model()
-    return st.session_state["llm_status"]
+    ss = st.session_state
+    now = time.monotonic()
+    if "llm_status" in ss and ss.get("llm_status_model") == llm_model():
+        ok, _msg = ss["llm_status"]
+        checked = ss.setdefault("llm_status_at", now)
+        if ok or now - checked < LLM_RETRY_SECONDS:
+            return ss["llm_status"]
+    ss["llm_status"] = available(llm_model())
+    ss["llm_status_model"] = llm_model()
+    ss["llm_status_at"] = now
+    if ss["llm_status"][0]:
+        _cached_models.clear()  # the model list may have been cached empty while Ollama was down
+    return ss["llm_status"]
+
+
+def reset_llm_status() -> None:
+    """Forget the cached LLM status and model list: the next llm_ready() checks Ollama again."""
+    for k in ("llm_status", "llm_status_model", "llm_status_at"):
+        st.session_state.pop(k, None)
+    _cached_models.clear()
+
+
+def retry_llm_button(key: str) -> None:
+    if st.button("🔄 Reintentar conexión", key=key):
+        reset_llm_status()
+        st.rerun()
 
 
 @st.cache_resource(show_spinner=False)
@@ -277,10 +306,19 @@ def warm_up(model: str) -> bool:
 
 
 @st.cache_data(ttl=60, show_spinner=False)
-def cached_models() -> list[str]:
+def _cached_models() -> list[str]:
     from eddie.llm.orchestrator import list_models
 
     return list_models()
+
+
+def cached_models() -> list[str]:
+    """Ollama's model list, cached 60 s; an empty list (Ollama down) is never kept."""
+    models = _cached_models()
+    if not models:
+        _cached_models.clear()
+    return models
+
 
 
 @st.cache_data(show_spinner=False, max_entries=16)
@@ -328,7 +366,9 @@ def chat_panel(p: Project) -> None:
     ok, msg = llm_ready()
     if not ok:
         st.warning(msg)
-        st.caption("La app funciona sin LLM; el asistente necesita Ollama.")
+        st.caption("La app funciona sin LLM; el asistente necesita Ollama. "
+                   "Se vuelve a comprobar sola en unos segundos.")
+        retry_llm_button(f"retry_llm_chat_{p.id}")
         return
     hist_key = f"chat::{p.id}"
     if hist_key not in st.session_state:

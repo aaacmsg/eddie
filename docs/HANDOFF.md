@@ -23,6 +23,7 @@
 | Woody theme | #16 | Oak sidebar, grass strip, parchment, serif headings; earthy CVD-validated chart palette in `.streamlit/config.toml` |
 | Dark walnut theme + responsiveness | #17 | Dark brown/green/white theme, modern sans, CSS animations; EDA sections lazy in an `st.fragment` (warm rerun 2.3 s → 0.07 s), chat panel is a fragment, cached Ollama client/model list/feature suggestions |
 | Landing site + docs | #18 | `site/` (hero, guías, documentación) published to GitHub Pages by `.github/workflows/pages.yml`; `eddie` launcher serves it on :8500 next to the app on :8501; app sidebar links back (`EDDIE_SITE_URL`) |
+| Ollama recovery | fix/ollama-recovery | A failed LLM check is re-tried every 10 s (no more sticky 'Ollama no responde' until reload), 🔄 Reintentar button in sidebar/chat, empty model list never cached, 3 s probe timeout; `eddie` starts `ollama serve` when a local Ollama is installed but down (`--no-ollama` to skip) |
 
 Tests: `python -m pytest` → 27 passed locally (2 skipped: PyCaret needs Python ≤ 3.11; live LLM needs `EDDIE_LLM_TESTS=1`). In Docker: full suite 26 passed + `tests/test_pycaret.py` 2 passed (about 10 min).
 
