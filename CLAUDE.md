@@ -12,7 +12,7 @@ For any new feature or fix, follow the `milestone` skill (`.claude/skills/milest
 - Docker (PyCaret engine): `docker compose -f docker/compose.yml up --build`
 
 ## Rules
-- Issue first; one branch and one PR per issue; the human director merges, never the agent.
+- Issue first; one branch and one PR per issue; the human director decides merges (an agent merges only on an explicit order).
 - Agent commits end with the `Co-Authored-By: Claude` trailer.
 - When tools change, run `python scripts/gen_api_spec.py`; keep `tests/test_specs.py` green.
 - Add a row to `specs/ai-log.md` and an entry to `CHANGELOG.md` in every PR.

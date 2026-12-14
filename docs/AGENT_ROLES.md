@@ -71,7 +71,7 @@ Para lanzarlo en Claude Code: *"usa el skill milestone para …"*, o invoca un r
 | Commits | Sin trailer de agente | Trailer `Co-Authored-By: Claude …` y, si existe, `Claude-Session: …` (autor `Claude <noreply@anthropic.com>` en las sesiones en la nube) |
 | Issues | Creado por el director | Etiqueta `agente:claude`; los retroactivos llevan `retroactivo` |
 | PRs | — | Sección **Autoría** de la plantilla: rol que implementó, quién revisó, decisiones tomadas sin el director |
-| Merges | **Siempre el director** | Nunca (desde el 14-dic-2026; ver la nota del AI log sobre M1–M7) |
+| Merges | **Los decide el director** (desde su cuenta) | Solo los ejecuta si el director lo ordena explícitamente; queda anotado en el AI log |
 | Bitácora de la app | `actor=user` | `actor=llm` (asistente) o `actor=mcp` (agente externo) |
 
 Ver también [`docs/AGREEMENTS.md`](AGREEMENTS.md#identifying-human-and-agent-work).

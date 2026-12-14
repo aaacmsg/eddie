@@ -9,7 +9,7 @@ Conventions for anyone (human or agent) working on EDDIE.
 - Tests (`pytest`) must pass before merging. PRs are merged with a merge commit so the branch history stays visible.
 - Never commit user data, trained models or the `workspace/` folder.
 - **Issue first.** Every branch starts from a GitHub issue with acceptance criteria; the PR closes it (`Closes #N`).
-- **The project director (human) merges.** Agents open PRs and post their review as a comment; they do not merge.
+- **The project director (human) decides every merge.** Agents open PRs and post their review as a comment; an agent only performs a merge when the director explicitly orders it, from the director's account, and the AI log records it.
 - CI (`.github/workflows/ci.yml`) must be green before merging.
 
 ## Identifying human and agent work

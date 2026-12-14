@@ -15,7 +15,7 @@ The human is the project director. Agents propose and execute; the director appr
 6. **Review** — delegate to `code-reviewer` on `git diff origin/main...HEAD`. Fix every *bloqueante* and *importante* finding, or explain in the PR why not.
 7. **Document** — delegate to `docs-writer`: changelog, AI log row, specs (`python scripts/gen_api_spec.py`), PR body from `.github/pull_request_template.md`.
 8. **Pull request** — push and open the PR with `Closes #N`. Post the reviewer's report as a PR comment. Wait for CI (`devops` fixes it if red).
-9. **Hand back** — tell the director what changed, how it was verified, what was not verified, and any decision taken without them. **Do not merge**: the director merges.
+9. **Hand back** — tell the director what changed, how it was verified, what was not verified, and any decision taken without them. **Do not merge** unless the director explicitly orders it; then merge from their account after CI is green and note it in `specs/ai-log.md`.
 
 ## Commit identity
 Agent commits carry the trailer `Co-Authored-By: Claude ...` (and `Claude-Session:` when available). Human commits have no agent trailer. See `docs/AGREEMENTS.md`.
