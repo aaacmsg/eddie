@@ -72,7 +72,7 @@ flowchart TB
 | Presentación | Streamlit | Streamlit + **sitio** de guías y documentación + lanzador `eddie` | Que cualquier persona pueda instalar y aprender a usar la app |
 | Reportes | Markdown / HTML | Markdown | Suficiente para el MVP |
 | Registro de decisiones | SQLite / JSON | SQLite (`decisions`, `runs`) + `project.json` | Ver [modelo de datos](data-model.md) |
-| Calidad | — | CI en GitHub Actions + 55 pruebas | Integrar solo con pruebas en verde |
+| Calidad | — | CI en GitHub Actions con la suite completa de pruebas | Integrar solo con pruebas en verde |
 
 ## Flujo de una pregunta al asistente
 

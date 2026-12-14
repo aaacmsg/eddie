@@ -109,7 +109,8 @@ Acciones registradas por paso:
 |---|---|
 | ingesta | `create_project` |
 | objetivo | `set_goal`, `set_target` |
-| eda | `cleaning_accept`, `cleaning_reject`, `cleaning_reopen`, `add_analysis`, `remove_analysis` |
+| eda | `cleaning_accept`, `cleaning_reject`, `cleaning_reopen` |
+| cualquier paso | `add_analysis`, `remove_analysis` (con el paso del tablero donde se fijó el panel) |
 | features | `add_feature_step`, `remove_feature_step` |
 | estrategia | `set_strategy` |
 | entrenamiento | `compare_models`, `train_model` |

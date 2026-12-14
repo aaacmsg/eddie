@@ -7,7 +7,7 @@ Estado: ✅ cubierto por prueba automática · 🔴 en vivo (requiere Ollama o J
 ## Ingesta y proyecto (M1 · #20 · PR #1)
 | ID | Criterio | Verificación |
 |---|---|---|
-| CA-01 | Dado un CSV con `;` y fechas en texto, cuando se carga, entonces se detecta el separador y las fechas quedan como fecha | ✅ `test_core.py::test_ingest_semicolon_csv`, `test_ingest_csv_parses_dates_and_nulls` |
+| CA-01 | Dado un CSV con `;` y fechas en texto, cuando se carga, entonces se detecta el separador y las fechas quedan como fecha | ✅ `test_core.py::test_ingest_semicolon_csv`, `test_core.py::test_ingest_csv_parses_dates_and_nulls` |
 | CA-02 | Dada una base de datos, cuando se pide una consulta que no es `SELECT`/`WITH`, entonces se rechaza | ✅ `test_core.py::test_ingest_sql` |
 | CA-03 | Dado un proyecto, cuando se fija el objetivo y se agregan features, entonces cada acción queda en la bitácora con actor | ✅ `test_core.py::test_project_lifecycle_and_decisions` |
 | CA-04 | Dado cualquier paso de features, cuando se aplica, entonces `raw.parquet` no cambia | ✅ `test_specs.py::test_raw_dataset_is_never_modified` |
@@ -65,5 +65,5 @@ Estado: ✅ cubierto por prueba automática · 🔴 en vivo (requiere Ollama o J
 ## Proceso (#38–#41)
 | ID | Criterio | Verificación |
 |---|---|---|
-| CA-35 | Dado un PR hacia `main`, cuando se abre, entonces CI ejecuta la suite en Python 3.11 y 3.13 | GitHub Actions (`.github/workflows/ci.yml`) |
-| CA-36 | Dada la spec de API y de datos, cuando cambia el código, entonces las pruebas fallan si no se actualiza la spec | ✅ `test_specs.py` |
+| CA-35 | Dado un PR hacia `main`, cuando se abre, entonces CI ejecuta la suite en Python 3.11 y 3.13 | GitHub Actions (`.github/workflows/ci.yml`, PR #42) |
+| CA-36 | Dada la spec de API y de datos, cuando cambia una herramienta (nombre, parámetros, descripción), un campo de `Project` o una columna de SQLite, entonces las pruebas fallan hasta que se actualiza la spec | ✅ `test_specs.py` |

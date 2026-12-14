@@ -31,7 +31,7 @@ Estadísticas, pruebas, recomendaciones y entrenamiento son Python reproducible 
 ### RN-05 · Enrutamiento con Jev solo con confianza suficiente
 Si Jev elige una herramienta con confianza **≥ 0.6**, Qwen recibe solo esa herramienta. Para responder sin herramientas (pregunta conceptual) exige **≥ 0.8**, para no contestar de memoria preguntas sobre los datos. Por debajo, Qwen recibe todas las herramientas del paso.
 - **Código:** `Orchestrator.ROUTE_MIN_CONFIDENCE`, `DIRECT_MIN_CONFIDENCE`, `Orchestrator.route`.
-- **Pruebas:** `test_decide.py::test_route_restricts_tools_only_when_confident`, `test_route_direct_answer_drops_tools`, `test_routing_is_off_without_jev`.
+- **Pruebas:** `test_decide.py::test_route_restricts_tools_only_when_confident`, `test_decide.py::test_route_direct_answer_drops_tools`, `test_decide.py::test_routing_is_off_without_jev`.
 
 ### RN-06 · Cada paso ofrece pocas herramientas
 El asistente de la app solo ve las herramientas del paso actual (`tools.STEP_TOOLS`): los modelos pequeños eligen mejor entre menos opciones. El servidor MCP expone todas.
@@ -39,7 +39,7 @@ El asistente de la app solo ve las herramientas del paso actual (`tools.STEP_TOO
 
 ### RN-07 · Una herramienta nunca tumba el chat
 `tools.call` captura cualquier error y devuelve `{"error": ...}`; los argumentos desconocidos se descartan.
-- **Pruebas:** `test_tools_mcp.py::test_json_tool_call_recovery`, `test_tool_flow_logs_llm_decisions`.
+- **Pruebas:** `test_tools_mcp.py::test_json_tool_call_recovery`, `test_tools_mcp.py::test_tool_flow_logs_llm_decisions`.
 
 ## Privacidad y seguridad
 
@@ -73,10 +73,11 @@ Si que una columna esté llena casi decide el objetivo (p. ej. `cancellation_rea
 Ningún paso puede modificar ni eliminar la variable objetivo, ni crear una feature que use su valor actual (p. ej. `diff` del objetivo). Sí se permiten `lag` y `rolling` del objetivo, porque solo miran filas pasadas. Las tareas supervisadas exigen un objetivo que exista en el dataset.
 - **Código:** `Project.set_target`, `Project.add_feature_step`.
 - **Pruebas:** `test_modeling.py::test_time_series_suggestions_and_training` (diferencia del objetivo bloqueada).
+- **Estado:** la revisión de este PR encontró que los pasos con el objetivo en `a`, `b` o dentro de una expresión `sql_expr` se aceptaban (issue #46). La corrección y su prueba (test_feature_steps_cannot_read_the_target) están en el PR #47.
 
 ### RN-14 · Sin fuga temporal
 Las features de series de tiempo (`lag`, `rolling`, `diff`) solo usan filas anteriores, ordenadas por la columna de tiempo y por serie. Con columna de tiempo, la validación es `TimeSeriesSplit`.
-- **Pruebas:** `test_modeling.py::test_time_series_ops_use_only_previous_rows`, `test_recommendation_timeseries_and_small`.
+- **Pruebas:** `test_modeling.py::test_time_series_ops_use_only_previous_rows`, `test_modeling.py::test_recommendation_timeseries_and_small`.
 
 ### RN-15 · El preprocesamiento aprendido vive dentro del pipeline
 Imputación, escalado, codificación y features de clusters se ajustan dentro de cada fold de validación cruzada, para evitar fuga. Las transformaciones fila a fila viven en los pasos de features.
@@ -91,7 +92,7 @@ Imputación, escalado, codificación y features de clusters se ajustan dentro de
 | Una columna domina | > 60 % de la importancia SHAP con más de 3 columnas | Revisar fuga |
 | Probabilidades poco calibradas | ECE > 0.05 | Calibrar y re-entrenar |
 - **Código:** `src/eddie/agents/explain.py`.
-- **Pruebas:** `test_modeling.py::test_compare_finalize_explain_classification`, `test_calibration`.
+- **Pruebas:** `test_modeling.py::test_compare_finalize_explain_classification`, `test_modeling.py::test_calibration`.
 
 ### RN-17 · El umbral guardado viaja con el modelo
 En clasificación binaria, el umbral elegido se usa en `predict()` y se lleva al proyecto Kedro exportado.

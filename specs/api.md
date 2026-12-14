@@ -90,4 +90,7 @@ Además de todas las herramientas del registro (con un parámetro extra obligato
 | `EDDIE_RANDOM_STATE` | `42` | Semilla de todo lo aleatorio |
 | `EDDIE_SAMPLE_ROWS` | `20000` | Filas para estadísticas costosas (normalidad, Isolation Forest, SHAP) |
 | `TYPESAFE_API_KEY` | — | Activa Jev |
+| `TYPESAFE_API_URL` | `https://api.typesafe.ai/v1/systemone` | Endpoint de Jev |
+| `EDDIE_JEV_MODEL` | `jev-latest` | Versión de Jev |
+| `EDDIE_DECISIONS` | `auto` | Backend de decisiones: `auto` (Jev si hay clave), `jev` o `local` (Ollama) |
 | `EDDIE_SITE_URL` | GitHub Pages | Enlace de la barra lateral a la guía |
