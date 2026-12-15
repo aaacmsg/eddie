@@ -248,7 +248,14 @@ class Orchestrator:
                              if m.group(1) in tools.REGISTRY and _valid_json(m.group(2))]
                     if calls:
                         content = ""
-                if not calls and not nudged and (any(n in content for n in tools.REGISTRY) or (
+                foreign: list[str] = []
+                if self.agent is not None:  # a specialist may only run its own tools, whatever the model writes
+                    foreign = [n for n, _ in calls if n not in self.agent.tools]
+                    calls = [(n, a) for n, a in calls if n in self.agent.tools]
+                    if foreign and not calls and not content:
+                        content = (f"Eso le toca a otro agente: yo ({self.agent.title}) no puedo usar "
+                                   f"{', '.join(sorted(set(foreign)))}. Pídelo de nuevo y el supervisor lo enviará al adecuado.")
+                if not calls and not nudged and not foreign and (any(n in content for n in tools.REGISTRY) or (
                         self.agent is not None and not events and self._PROMISE.search(content))):
                     # small models sometimes describe the tool instead of calling it: ask once more
                     nudged = True

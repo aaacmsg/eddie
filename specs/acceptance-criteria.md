@@ -55,6 +55,8 @@ Estado: ✅ cubierto por prueba automática · 🔴 en vivo (requiere Ollama o J
 | CA-39 | Dados dos especialistas, cuando el segundo trabaja, entonces recibe la pizarra con lo que hizo el primero | ✅ `test_multiagent.py::test_handoff_passes_the_blackboard_and_logs_agent_actors` |
 | CA-40 | Dada una respuesta con una cifra que no sale de las herramientas, cuando la revisa el revisor, entonces la marca y pide una corrección | ✅ `test_multiagent.py::test_reviewer_flags_invented_figures_and_accepts_tool_figures`, `test_multiagent.py::test_reviewer_corrects_with_the_model` |
 | CA-41 | Dado un especialista que cambia el proyecto, cuando se registra, entonces el actor es `llm:<agente>` y la delegación queda como `supervisor` | ✅ `test_multiagent.py::test_specialist_change_is_logged_with_its_actor` |
+| CA-43 | Dado un especialista, cuando el modelo pide una herramienta de otro agente, entonces no se ejecuta | ✅ `test_multiagent.py::test_specialist_cannot_run_another_agents_tools` |
+| CA-44 | Dado un error en el segundo especialista, cuando termina, entonces se conserva la respuesta del primero, se avisa del error y se registra la delegación | ✅ `test_multiagent.py::test_second_agent_failure_keeps_partial_reply_and_logs` |
 | CA-42 | Dado el modo multiagente apagado, cuando se usa el chat, entonces se comporta como el agente único | ✅ `test_multiagent.py::test_single_assistant_unchanged` |
 
 ## Interfaz y sitio (M4, #23, #27, #35–#37 · PR #4, #8, #16–#18)

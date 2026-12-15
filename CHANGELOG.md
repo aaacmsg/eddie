@@ -15,6 +15,7 @@ Cambios notables de EDDIE. Formato basado en [Keep a Changelog](https://keepacha
   - la bitácora registra el actor `llm:<agente>`;
   - nuevo interruptor 🤝 Modo multiagente (`EDDIE_MULTIAGENT`) y nueva herramienta MCP `ask_agent`;
   - ADR 0002 (rama `feat/multiagent`).
+  - **Cambia el comportamiento por defecto**: el modo multiagente viene activado. Con Jev, el supervisor puede consultarlo además del especialista. `EDDIE_MULTIAGENT=0` vuelve al agente único.
 ### Corregido
 - Los pasos de features ya no pueden leer el objetivo por `a`, `b`, `group_by`, `order_by` ni dentro de `sql_expr`; antes eso filtraba la etiqueta a las features. Lo encontró el agente `code-reviewer` ([#47](https://github.com/aaacmsg/eddie/pull/47), issue #46).
 

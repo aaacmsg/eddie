@@ -55,6 +55,9 @@ def test_every_tool_belongs_to_a_specialist_and_agents_see_only_theirs(project):
     ("explícame el mejor modelo con SHAP", ["explicador"]),
     ("entrena los modelos y explícame el mejor", ["modelado", "explicador"]),
     ("hola, ¿qué tal?", []),
+    ("¿hay alguna oportunidad de mejora?", []),          # "tun" inside "oportunidad" is not tuning
+    ("¿Qué queda por hacer?", []),                       # "eda" inside "queda" is not EDA
+    ("Explica, en pocas palabras, el gráfico", ["explicador"]),  # commas alone do not chain two agents
 ])
 def test_supervisor_rules(text, plan):
     assert supervisor.rule_plan(text) == plan
@@ -71,7 +74,61 @@ def test_reviewer_flags_invented_figures_and_accepts_tool_figures():
     ok = supervisor.review("La tasa es 42.75 % (0,43) sobre 1,234 clientes; usa 5 folds.", events)
     assert ok["unsupported"] == [] and ok["checked"] >= 3
     bad = supervisor.review("La tasa es 61.2 % sobre 1234 clientes.", events)
-    assert bad["unsupported"] == ["61.2"]
+    assert bad["unsupported"] == ["61.2 %"]
+
+
+@pytest.mark.parametrize("reply, evidence, bad", [
+    ("Hay 7.043 filas.", {"n": 7043}, []),                   # Spanish thousands separator
+    ("Total 1.234,56 €", {"t": 1234.56}, []),
+    ("La caída es de −0,12.", {"d": -0.12}, []),             # Unicode minus
+    ("Invento 0.91.", {"x": 91.2}, ["0.91"]),                # ×100 only for percentages
+    ("Bajó un -5 %.", {"d": 0.05}, ["-5 %"]),                # the sign counts
+    ("Datos de 2024-01-05 en tenure_2024.", {}, []),         # dates and names are not figures
+])
+def test_reviewer_number_formats(reply, evidence, bad):
+    ev = [{"tool": "query_data", "args": {}, "result": evidence}]
+    assert supervisor.review(reply, ev)["unsupported"] == bad
+
+
+def test_reviewer_accepts_figures_from_the_user_and_tool_args():
+    ev = [{"tool": "set_threshold", "args": {"threshold": 0.35}, "result": {"ok": True}}]
+    assert supervisor.review("Umbral fijado en 0.35.", ev)["unsupported"] == []
+    assert supervisor.review("Uso 0,42 como pediste.", [], user_text="pon el umbral en 0,42")["unsupported"] == []
+
+
+def test_reviewer_checks_answers_without_tools(project, monkeypatch):
+    _fake(monkeypatch, [("La tasa de abandono es 31,7 %.", [])])
+    res = supervisor.Supervisor(project, decisions="off").chat([{"role": "user", "content": "hola"}])
+    assert res.review["unsupported"] == ["31,7 %"] and res.review.get("tool_free")
+    assert res.reply == "La tasa de abandono es 31,7 %."  # reported in the badge, not rewritten
+
+
+def test_specialist_cannot_run_another_agents_tools(project, monkeypatch):
+    _fake(monkeypatch, [("", [("train_models", {})])])
+    spec = A.SPECIALISTS["datos"]
+    res = orchestrator.Orchestrator(project, decisions="off", agent=spec).chat(
+        [{"role": "user", "content": "entrena"}])
+    assert res.events == [] and "train_models" in res.reply
+    assert not tracking.list_runs(project.id)
+
+
+def test_second_agent_failure_keeps_partial_reply_and_logs(project, monkeypatch):
+    rounds = iter([("Listo: churned es el objetivo.", [])])
+
+    class Client:
+        def chat(self, **kw):
+            try:
+                text, _ = next(rounds)
+            except StopIteration:
+                raise ConnectionError("Ollama se cayó")
+            return NS(message=NS(content=text, tool_calls=None))
+
+    monkeypatch.setattr(orchestrator, "_client", lambda host=None: Client())
+    sup = supervisor.Supervisor(project, decisions="off")
+    sup.plan = lambda text: {"agents": ["features", "datos"], "backend": "regla", "confidence": 1.0}
+    res = sup.chat([{"role": "user", "content": "Fija churned como variable objetivo y luego cuenta las filas"}])
+    assert res.error and "Ollama se cayó" in res.reply and "churned es el objetivo" in res.reply
+    assert "supervisor" in {d["actor"] for d in tracking.list_decisions(project.id, 20)}
 
 
 def test_handoff_passes_the_blackboard_and_logs_agent_actors(project, monkeypatch):

@@ -41,9 +41,11 @@ KEYWORDS: dict[str, str] = {
     "explicador": r"expl[ií]ca\w*|shap|importancia|interpreta\w*|diagn[oó]stic\w*|sobreajust\w*|overfit\w*"
                   r"|fuga|leakage|export\w*|producci[oó]n|por qu[eé] predice|umbral|threshold",
 }
-_KW = {name: re.compile(rx, re.I) for name, rx in KEYWORDS.items()}
+# \b before every alternative: "oportunidad" must not hit "tun…", "queda" must not hit "eda".
+_KW = {name: re.compile(r"\b(?:" + rx + ")", re.I) for name, rx in KEYWORDS.items()}
 # Two agents only when the request chains actions ("entrena y explica", "luego", "después", "then").
-_CHAIN = re.compile(r"\b(y|e|luego|despu[eé]s|tambi[eé]n|and|then)\b|[;,]", re.I)
+# A comma alone does not chain: "Explica, en pocas palabras, el gráfico" is one request.
+_CHAIN = re.compile(r"\b(y|e|luego|despu[eé]s|tambi[eé]n|and|then)\b|;", re.I)
 
 
 def rule_plan(text: str) -> list[str]:
@@ -56,61 +58,86 @@ def rule_plan(text: str) -> list[str]:
 
 
 # ------------------------------------------------------------------ reviewer
-_NUM = re.compile(r"(?<![\w.,])[-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])|(?<![\w.,])[-+]?\d+(?:[.,]\d+)?")
+# A figure as people write it: 1234 · 0.85 · 0,85 · 1,234 · 7.043 · 1.234,56 · −0,12 · 15 % ...
+_HUMAN = re.compile(r"(?<![\w.,/-])([-+−]?\d(?:[\d.,]*\d)?)(?![\w/-])(\s?%)?")
+# A number as tools and the project context write it (JSON, Python floats).
+_MACHINE = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
 
 
-def _parse(token: str) -> tuple[float, int]:
-    """(value, decimals shown). 1,234 is a thousands separator; 0,85 is a decimal comma."""
-    t = token.lstrip("+")
-    if re.fullmatch(r"-?\d{1,3}(?:,\d{3})+(?:\.\d+)?", t):
-        t = t.replace(",", "")
-    t = t.replace(",", ".")
-    dec = len(t.split(".", 1)[1]) if "." in t else 0
-    return float(t), dec
+def _readings(token: str) -> list[tuple[float, int]]:
+    """Every sensible reading of a written figure as (value, decimals shown). "7.043" may be 7.043 or 7043,
+    "1,234" may be 1234 or 1.234: the reviewer accepts whichever reading has evidence."""
+    t = token.replace("−", "-").lstrip("+")
+    sign, body = ("-", t[1:]) if t.startswith("-") else ("", t)
+
+    def num(s: str) -> tuple[float, int]:
+        return float(sign + s), len(s.split(".", 1)[1]) if "." in s else 0
+
+    try:
+        if "." in body and "," in body:  # the last separator is the decimal one
+            if body.rfind(",") > body.rfind("."):
+                return [num(body.replace(".", "").replace(",", "."))]
+            return [num(body.replace(",", ""))]
+        for sep, other in ((",", "."), (".", ",")):
+            if sep in body:
+                if re.fullmatch(r"\d{1,3}(?:\%s\d{3})+" % sep, body):  # grouped thousands (or one decimal sep)
+                    out = [num(body.replace(sep, ""))]
+                    if body.count(sep) == 1:
+                        out.append(num(body.replace(sep, ".")))
+                    return out
+                if body.count(sep) == 1:
+                    return [num(body.replace(sep, "."))]
+                return []
+        return [num(body)]
+    except ValueError:
+        return []
 
 
-def _numbers(text: str) -> list[tuple[str, float, int]]:
+def checked_figures(reply: str) -> list[tuple[str, list[tuple[float, int]], bool]]:
+    """Figures worth checking as (text, readings, is_percent): percentages, decimals or numbers >= 100.
+    Small integers are list numbers, folds, k... and are not claims about the data."""
     out = []
-    for m in _NUM.finditer(text):
-        try:
-            v, d = _parse(m.group(0))
-        except ValueError:
+    for m in _HUMAN.finditer(reply):
+        reads = _readings(m.group(1))
+        if not reads:
             continue
-        out.append((m.group(0), v, d))
+        pct = bool(m.group(2))
+        v0, d0 = reads[0]
+        if not pct and not d0 and len(reads) == 1 and 1900 <= v0 <= 2100:  # a year, not a claim about the data
+            continue
+        if pct or any(d for _, d in reads) or abs(v0) >= 100:
+            out.append((m.group(0).strip(), reads, pct))
     return out
 
 
-def checked_figures(reply: str) -> list[tuple[str, float, int]]:
-    """Figures worth checking: decimals, percentages or numbers >= 100 (small integers are list numbers,
-    folds, k... and are not claims about the data)."""
-    out = []
-    for tok, v, d in _numbers(reply):
-        if d or abs(v) >= 100:
-            out.append((tok, v, d))
-    for m in re.finditer(r"(\d+(?:[.,]\d+)?)\s?%", reply):  # "15 %" even when it is a small integer
-        v, d = _parse(m.group(1))
-        if not d and abs(v) < 100:
-            out.append((m.group(0), v, d))
-    return out
-
-
-def _supported(v: float, d: int, evidence: list[float]) -> bool:
-    tol = 0.5 * 10 ** -d + 1e-9
-    for e in evidence:
-        for cand in (e, e * 100, e / 100):  # 0.153 in a tool result is "15.3 %" in prose
-            if abs(cand - v) <= tol or (abs(round(cand, d) - v) <= tol):
-                return True
+def _supported(reads: list[tuple[float, int]], pct: bool, evidence: list[float]) -> bool:
+    for v, d in reads:
+        tol = 0.5 * 10 ** -d + 1e-9
+        for e in evidence:
+            # "15.3 %" in prose is 0.153 in a tool result; the ×100 reading only applies to percentages
+            for cand in ((e, e * 100) if pct else (e,)):
+                if abs(cand - v) <= tol:
+                    return True
     return False
 
 
-def review(reply: str, events: list[dict], context: str = "") -> dict:
-    """Which figures in the reply are not backed by a tool result or the project context."""
-    evidence_text = context + " " + " ".join(tools.to_json(ev.get("result") or {}, 20000) for ev in events)
-    evidence = [v for _, v, _ in _numbers(evidence_text)]
-    figs = checked_figures(reply)
-    bad = [tok for tok, v, d in figs if not _supported(v, d, evidence)]
-    return {"checked": len(figs), "unsupported": list(dict.fromkeys(bad)), "corrected": False}
+def evidence_numbers(events: list[dict], context: str = "", user_text: str = "") -> list[float]:
+    """Numbers the answer may legitimately use: tool results and arguments, project context, user message."""
+    import json
 
+    blob = context + " " + " ".join(json.dumps([ev.get("args") or {}, ev.get("result") or {}], default=str)
+                                    for ev in events)
+    nums = [float(x) for x in _MACHINE.findall(blob)]
+    nums += [v for m in _HUMAN.finditer(user_text) for v, _ in _readings(m.group(1))]
+    return nums
+
+
+def review(reply: str, events: list[dict], context: str = "", user_text: str = "") -> dict:
+    """Which figures in the reply are not backed by a tool result, the project context or the user's message."""
+    evidence = evidence_numbers(events, context, user_text)
+    figs = checked_figures(reply)
+    bad = [tok for tok, reads, pct in figs if not _supported(reads, pct, evidence)]
+    return {"checked": len(figs), "unsupported": list(dict.fromkeys(bad)), "corrected": False}
 
 REVIEW_PROMPT = """Eres el agente revisor de EDDIE. La respuesta de abajo contiene cifras que no aparecen en los
 resultados de las herramientas: {bad}. Reescríbela corrigiendo esas cifras con los datos reales o quitándolas.
@@ -190,14 +217,17 @@ class Supervisor:
             done.append({"name": name, "title": spec.title, "icon": spec.icon, "events": len(res.events), "via": plan["backend"],
                          "tools": [ev["tool"] for ev in res.events], "ms": int((time.perf_counter() - t0) * 1000),
                          "summary": self._summary(res), "error": res.error})
-            if res.error:
-                return ChatResult(self._joined(replies), all_events, error=res.error, route=route,
+            if res.error:  # keep what earlier agents did, say who failed, and still log their changes
+                self._log(plan, done, all_events)
+                partial = self._joined(replies, final=True)
+                warn = f"⚠️ El agente {spec.icon} {spec.title} falló: {res.error}"
+                return ChatResult(f"{partial}\n\n{warn}" if partial else "", all_events, error=res.error, route=route,
                                   agents=self._public(done))
             text_out = _IMG.sub("", res.reply).strip()
             if text_out:
                 replies.append((spec, text_out))
         reply = self._joined(replies, final=True)
-        verdict = self._review(reply, all_events) if self.review else None
+        verdict = self._review(reply, all_events, text) if self.review else None
         if verdict and verdict.get("final"):
             reply = verdict.pop("final")
         self._log(plan, done, all_events)
@@ -226,15 +256,18 @@ class Supervisor:
     def _public(done: list[dict]) -> list[dict]:
         return [{k: d[k] for k in ("name", "title", "icon", "events", "tools", "ms", "via")} for d in done]
 
-    def _review(self, reply: str, events: list[dict]) -> dict:
+    def _review(self, reply: str, events: list[dict], user_text: str = "") -> dict:
         try:
             ctx = project_context(self.project)
         except Exception:
             ctx = ""
-        verdict = review(reply, events, ctx)
-        if not verdict["unsupported"] or not events:
-            # conversational answers without tool results are not fact-checked (nothing to check against)
-            return {**verdict, "unsupported": verdict["unsupported"] if events else []}
+        verdict = review(reply, events, ctx, user_text)
+        if not verdict["unsupported"]:
+            return verdict
+        if not events:
+            # no tool results to correct against: report the figures (the UI says "sin verificar") without
+            # rewriting a conversational answer
+            return {**verdict, "tool_free": True}
         evidence = "\n".join(f"{ev['tool']}: {tools.to_json(ev['result'], 3000)}" for ev in events)
         prompt = REVIEW_PROMPT.format(bad=", ".join(verdict["unsupported"]), reply=reply, evidence=evidence)
         try:
@@ -243,7 +276,7 @@ class Supervisor:
         except Exception:
             fixed = ""
         if fixed:
-            again = review(fixed, events, ctx)
+            again = review(fixed, events, ctx, user_text)
             if len(again["unsupported"]) < len(verdict["unsupported"]):
                 return {"checked": again["checked"], "unsupported": again["unsupported"], "corrected": True,
                         "original_unsupported": verdict["unsupported"], "final": fixed}
