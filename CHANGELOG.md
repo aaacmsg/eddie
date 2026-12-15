@@ -9,6 +9,12 @@ Cambios notables de EDDIE. Formato basado en [Keep a Changelog](https://keepacha
 - AI Development Log (`specs/ai-log.md`) y este changelog ([#44](https://github.com/aaacmsg/eddie/pull/44)).
 - Roles de los agentes de desarrollo, subagentes en `.claude/agents/` y plantillas de issue y PR ([#45](https://github.com/aaacmsg/eddie/pull/45)).
 - Issues #19–#37 registrados de forma retroactiva para cada hito y PR.
+- **Asistente multiagente**:
+  - un supervisor reparte cada mensaje entre los especialistas 📊 Datos, 🧪 Features, 🤖 Modelado y 💡 Explicador, cada uno con su rol y sus herramientas, y les pasa una pizarra compartida;
+  - un revisor comprueba que las cifras salgan de los resultados y, si no, corrige o avisa;
+  - la bitácora registra el actor `llm:<agente>`;
+  - nuevo interruptor 🤝 Modo multiagente (`EDDIE_MULTIAGENT`) y nueva herramienta MCP `ask_agent`;
+  - ADR 0002 (rama `feat/multiagent`).
 ### Corregido
 - Los pasos de features ya no pueden leer el objetivo por `a`, `b`, `group_by`, `order_by` ni dentro de `sql_expr`; antes eso filtraba la etiqueta a las features. Lo encontró el agente `code-reviewer` ([#47](https://github.com/aaacmsg/eddie/pull/47), issue #46).
 

@@ -59,6 +59,11 @@ nav = st.navigation({"Flujo": [pages[k] for k, *_ in STEPS], "Trazabilidad": [pa
 with st.sidebar:
     st.divider()
     st.toggle("💬 Asistente IA", value=True, key="assistant_on")
+    from eddie.config import MULTIAGENT
+
+    st.toggle("🤝 Modo multiagente", value=MULTIAGENT, key="multiagent",
+              help="Un supervisor reparte cada mensaje entre agentes especialistas (Datos, Features, Modelado, "
+                   "Explicador) y un revisor comprueba que las cifras salen de los resultados.")
     models = C.cached_models() or [LLM_MODEL]
     if LLM_MODEL not in models:
         models = [LLM_MODEL] + models

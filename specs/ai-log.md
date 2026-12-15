@@ -88,6 +88,16 @@ El humano define el problema, la arquitectura y las prioridades, revisa y decide
 | Revisión de código (rol en funcionamiento) | El subagente `code-reviewer` revisó el PR de specs (#43) y verificó 12 afirmaciones contra el código. Encontró 2 problemas importantes y 5 menores; su informe quedó como comentario en #43 | El developer aplicó los 7 puntos en #43 |
 | Error encontrado por el revisor | Los pasos de features podían leer el objetivo por `a`, `b` o `sql_expr` (fuga del objetivo). Issue #46 → PR #47 con prueba de regresión | 57 passed en la rama del arreglo |
 
+### Sesión 4 · 14-dic (asistente multiagente)
+**Encargo del humano:** "¿mi app usa multiagentes? ¿Cómo podría implementarlo si no?"
+
+| Trabajo | Qué hizo el agente | Cómo lo verificó |
+|---|---|---|
+| Diagnóstico | Leyó el código y respondió que no del todo: un solo agente LLM (`Orchestrator`) con herramientas y un enrutador. `src/eddie/agents/*` son módulos deterministas | Lectura de `orchestrator.py`, `decide.py` y `advisor.py` |
+| Plan | Propuso supervisor + especialistas + revisor; el director aprobó el plan | Plan aprobado en la sesión |
+| Implementación | `llm/agents.py` (4 especialistas), `llm/supervisor.py` (reglas → Jev → paso, pizarra, revisor), `Orchestrator` parametrizado, interruptor en la UI, `ask_agent` en MCP, ADR 0002 | `tests/test_multiagent.py` (15 pruebas) y suite completa en verde |
+| Prueba en vivo | qwen2.5:3b: "tasa de abandono por contrato" → Datos usa `grouped_analysis` y el revisor verifica 6 cifras. La primera versión anunciaba la consulta sin ejecutarla e inventaba un enlace de imagen; se ajustó el prompt, se añadió el empujón ante promesas y se eliminan las imágenes falsas | Ejecución en vivo contra Ollama local |
+
 **Merges del 14-dic:** el director revisó los PRs #42–#45 y #47 y ordenó fusionarlos. El agente ejecutó los merges desde su cuenta (`aaacmsg`), en orden, después de que CI pasara en cada uno. Los commits de los PRs conservan el trailer `Co-Authored-By: Claude`, y los merge commits son del director.
 
 ## Problemas que aparecieron y cómo se corrigieron
@@ -122,6 +132,7 @@ El humano define el problema, la arquitectura y las prioridades, revisa y decide
 4. Pedir al agente que escriba "Known gaps" y "decisiones tomadas sin ti" hace que la revisión humana sea rápida y honesta.
 5. Los issues deben crearse **antes** del trabajo, no después: aquí se registraron de forma retroactiva.
 6. Un agente revisor con un rol distinto al que escribió el código encuentra errores que el autor no vio: el primer uso del `code-reviewer` destapó una fuga del objetivo que llevaba días en `main` con todas las pruebas en verde.
+7. Con un modelo de 3B, darle a cada especialista menos herramientas y una guía con un ejemplo de SQL cambió más el resultado que el propio patrón multiagente. El revisor de cifras es barato porque es determinista y solo llama al modelo cuando encuentra una cifra sin respaldo.
 
 ## Pendiente de completar por el director
 - [ ] Prompts o instrucciones exactas que diste al inicio de cada sesión.

@@ -20,7 +20,7 @@ flowchart TB
             UI["Streamlit UI: 9 pasos + bitácora<br/>panel de asistente · :8501"]
         end
         subgraph O["2 · Orquestación"]
-            ORCH["Orquestador<br/>llm/orchestrator.py<br/>tool calling · streaming"]
+            ORCH["Supervisor + especialistas<br/>llm/supervisor.py · llm/agents.py<br/>Datos · Features · Modelado · Explicador<br/>revisor de cifras · tool calling · streaming"]
             REG["Registro de herramientas<br/>tools.py · 29 herramientas"]
             MCP["Servidor MCP<br/>mcp_server.py · stdio / HTTP :8765"]
             ADV["Asesor por paso<br/>llm/advisor.py"]
@@ -65,6 +65,7 @@ flowchart TB
 | Elemento | Original | Final | Motivo |
 |---|---|---|---|
 | Jev | Caja sin función definida | **Capa de decisión** (elige la herramienta del chat con probabilidad calibrada) y **asesor** por paso. Servicio externo, opcional, sin filas de datos | Qwen 3B elegía mal la herramienta y tardaba 12–25 s en decidir; Jev decide en ~1 s (ADR 0001 §6) |
+| Agente orquestador | Un orquestador | **Supervisor** que delega en 4 **especialistas** LLM (rol y herramientas propios) con pizarra compartida, y un **revisor** que comprueba las cifras; el agente único sigue disponible | Un modelo de 3B elige mejor entre pocas herramientas, y la bitácora muestra qué agente actuó (ADR 0002) |
 | Registro de herramientas | Implícito en MCP | `tools.py`: un registro, dos puertas (chat y MCP) | Un solo código para el asistente y los clientes externos |
 | n8n | Workflows del pipeline | Se conecta por el servidor MCP; documentado, **no implementado** | Prioridad menor que el flujo principal; queda en backlog |
 | Motores de ML | scikit-learn | Nativo (scikit-learn, LightGBM, XGBoost) + **PyCaret** en Docker | PyCaret exige Python ≤ 3.11 y el equipo de desarrollo solo permite 3.14 (ADR 0001 §1) |
@@ -97,4 +98,29 @@ sequenceDiagram
     O-->>UI: respuesta en streaming + gráfico
 ```
 
-Detalle de capas a código: [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md). Decisiones: [`docs/adr/0001-decisions.md`](../docs/adr/0001-decisions.md).
+Detalle de capas a código: [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md). Decisiones: [`docs/adr/0001-decisions.md`](../docs/adr/0001-decisions.md) y [`docs/adr/0002-multiagent.md`](../docs/adr/0002-multiagent.md).
+
+## Flujo multiagente
+
+```mermaid
+sequenceDiagram
+    actor U as Usuario
+    participant S as Supervisor
+    participant M as 🤖 Modelado
+    participant E as 💡 Explicador
+    participant R as Revisor
+    participant T as Herramientas
+    U->>S: "entrena los modelos y explícame el mejor"
+    S->>S: plan por reglas: [modelado, explicador]
+    S->>M: mensaje + sus 10 herramientas
+    M->>T: train_models (actor llm:modelado)
+    T-->>M: leaderboard
+    M-->>S: respuesta + resumen para la pizarra
+    S->>E: mensaje + pizarra + sus 7 herramientas
+    E->>T: explain_model
+    T-->>E: SHAP + diagnósticos
+    E-->>S: respuesta
+    S->>R: respuesta conjunta + resultados
+    R-->>S: cifras verificadas (o corrección)
+    S-->>U: 🤖 Modelado → 💡 Explicador · ✔ revisado
+```

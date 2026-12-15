@@ -176,3 +176,9 @@ def route_question(tool_descriptions: dict[str, str]) -> dict:
     opts = {ANSWER_DIRECTLY: "Conversación, explicación o pregunta conceptual que no necesita herramientas"}
     opts.update({n: d.split(". ")[0][:200] for n, d in tool_descriptions.items()})
     return choice("¿Qué herramienta de EDDIE debe atender el último mensaje del usuario?", opts)
+
+
+def agent_question(agent_roles: dict[str, str]) -> dict:
+    """Which specialist agent should handle the user's message (multi-agent supervisor)."""
+    return choice("¿Qué agente especialista de EDDIE debe atender el último mensaje del usuario?",
+                  {n: r[:200] for n, r in agent_roles.items()})

@@ -345,6 +345,8 @@ def chat_panel(p: Project) -> None:
                        "el abandono?”*, *“grafica age por churned”*, *“elimina customer_id”*, *“entrena los modelos”*.")
         for i, m in enumerate(history):
             with st.chat_message(m["role"], avatar="🧑" if m["role"] == "user" else "🤖"):
+                if m.get("agents"):
+                    st.caption(agents_label(m["agents"], m.get("review")))
                 if m.get("route"):
                     st.caption(route_label(m["route"]))
                 for j, ev in enumerate(m.get("events", [])):
@@ -365,7 +367,11 @@ def chat_panel(p: Project) -> None:
                 n_done = [0]
 
                 def on_event(ev):
-                    if ev["status"] == "running":
+                    if ev["status"] == "agent":  # supervisor hands the message to a specialist
+                        step = f" ({ev['index'] + 1}/{ev['total']})" if ev["total"] > 1 else ""
+                        status.update(label=f"{ev['icon']} Agente {ev['title']} trabajando{step}…")
+                        status.write(f"🤝 Supervisor → {ev['icon']} **{ev['title']}**")
+                    elif ev["status"] == "running":
                         status.update(label=f"Ejecutando `{ev['tool']}`…")
                         status.write(f"🔧 `{ev['tool']}` {json.dumps(ev['args'], ensure_ascii=False)[:200]}")
                     elif ev["status"] == "done":  # show panels/charts now; the summary keeps streaming below
@@ -374,13 +380,19 @@ def chat_panel(p: Project) -> None:
                         with shown:
                             _render_event(p, ev, f"live_{len(history)}_{n_done[0]}")
 
-                orch = Orchestrator(p, model=llm_model(),
-                                    decisions="auto" if st.session_state.get("jev_on", True) else "off")
+                decisions = "auto" if st.session_state.get("jev_on", True) else "off"
+                if multiagent_on():
+                    from eddie.llm.supervisor import Supervisor
+
+                    orch = Supervisor(p, model=llm_model(), decisions=decisions)
+                else:
+                    orch = Orchestrator(p, model=llm_model(), decisions=decisions)
                 res = orch.chat([{"role": m["role"], "content": m["content"]} for m in history], on_event,
                                 on_text=lambda t: live.markdown(t + " ▌"))
                 status.update(label=f"Listo · {len(res.events)} herramientas", state="complete")
         reply = res.reply or (f"⚠️ Error del LLM: {res.error}" if res.error else "(sin respuesta)")
-        history.append({"role": "assistant", "content": reply, "events": res.events, "route": res.route})
+        history.append({"role": "assistant", "content": reply, "events": res.events, "route": res.route,
+                        "agents": res.agents, "review": res.review})
         save_chat(p, history)
         changed = any(tools.REGISTRY[e["tool"]].mutates for e in res.events if e["tool"] in tools.REGISTRY)
         st.rerun(scope="app" if changed else "fragment")
@@ -403,6 +415,30 @@ def jev_advice(fn, *args):
     except Exception as exc:
         st.caption(f"🧭 Jev no disponible: {str(exc)[:120]}")
         return None
+
+
+def multiagent_on() -> bool:
+    from eddie.config import MULTIAGENT
+
+    return bool(st.session_state.get("multiagent", MULTIAGENT))
+
+
+_VIA = {"regla": "regla", "jev": "Jev", "paso": "paso actual"}
+
+
+def agents_label(agents: list[dict], review: dict | None = None) -> str:
+    """'🤝 📊 Datos → 🤖 Modelado · regla · ✔ revisado (3 cifras)'."""
+    chain = " → ".join(f"{a['icon']} {a['title']}" for a in agents)
+    via = _VIA.get(agents[0].get("via"), agents[0].get("via") or "") if agents else ""
+    out = f"🤝 {chain}" + (f" · {via}" if via else "")
+    if review:
+        if review.get("corrected"):
+            out += f" · ✏️ revisor corrigió {', '.join(review.get('original_unsupported', []))}"
+        elif review.get("unsupported"):
+            out += " · ⚠️ cifras sin verificar"
+        elif review.get("checked"):
+            out += f" · ✔ revisado ({review['checked']} cifras)"
+    return out
 
 
 def route_label(r: dict) -> str:

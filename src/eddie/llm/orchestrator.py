@@ -38,6 +38,23 @@ Guía de herramientas:
 Paso actual del flujo: {step}
 {context}"""
 
+AGENT_SYSTEM = """Eres {icon} {title}, el agente especialista de EDDIE en: {role}.
+Trabajas en equipo con otros agentes (Datos, Features, Modelado, Explicador); un supervisor te pasó este mensaje.
+Reglas:
+- Responde en el idioma del usuario (por defecto español), claro y conciso, con viñetas cuando ayuden.
+- NUNCA inventes números: usa tus herramientas para obtener estadísticas, métricas o datos.
+- No anuncies lo que vas a hacer ("vamos a consultar…"): llama la herramienta directamente.
+- Los gráficos y paneles aparecen solos en la interfaz: no escribas imágenes ni enlaces en Markdown.
+- Ocúpate solo de tu parte; si el usuario pide algo fuera de tu rol, dilo en una línea y sugiere el paso adecuado.
+- Explica el porqué de cada recomendación y sugiere el siguiente paso.
+- Las acciones que modifican el proyecto quedan registradas en el log de decisiones.
+Guía de herramientas:
+- Gráficos -> make_chart. Fijar un análisis en el tablero ("agrega", "fija", "muéstrame siempre") -> add_analysis.
+{guide}
+
+Paso actual del flujo: {step}
+{context}{handoff}"""
+
 STEPS = ["ingesta", "objetivo", "eda", "insights", "features", "estrategia", "entrenamiento", "explicabilidad", "exportar"]
 
 
@@ -83,6 +100,8 @@ class ChatResult:
     events: list[dict] = field(default_factory=list)  # {"tool", "args", "result"}
     error: str | None = None
     route: dict | None = None  # decision-engine routing: {"tool", "confidence", "backend", ...}
+    agents: list[dict] = field(default_factory=list)  # multi-agent: [{"name", "title", "icon", "events", "ms"}]
+    review: dict | None = None  # reviewer verdict: {"checked", "unsupported", "corrected"}
 
 
 _JSON_CALL = re.compile(r"\{[^{}]*\"name\"\s*:\s*\"(\w+)\"[^{}]*\"(?:arguments|parameters)\"\s*:\s*(\{.*?\})\s*\}", re.S)
@@ -116,8 +135,14 @@ def list_models(host: str | None = None) -> list[str]:
 
 class Orchestrator:
     def __init__(self, project: Project, model: str = LLM_MODEL, host: str | None = None,
-                 max_rounds: int = 5, allow_slow: bool = True, decisions: str = "auto"):
+                 max_rounds: int = 5, allow_slow: bool = True, decisions: str = "auto", agent=None,
+                 handoff: str = ""):
+        """agent: an ``eddie.llm.agents.AgentSpec`` to run as that specialist (own prompt and tools);
+        None keeps the single general assistant. handoff: what earlier agents did (shared blackboard)."""
         self.project = project
+        self.agent = agent
+        self.handoff = handoff
+        self.actor = f"llm:{agent.name}" if agent else "llm"
         self.decisions = decisions  # auto | jev | local | off: routing through eddie.llm.decide
         self.model = model
         self.host = host
@@ -155,19 +180,34 @@ class Orchestrator:
         return SimpleNamespace(message=SimpleNamespace(content=content, tool_calls=calls or None))
 
     def system_message(self) -> dict:
-        return {"role": "system", "content": SYSTEM.format(step=self.project.current_step,
-                                                           context=project_context(self.project))}
+        if self.agent is None:
+            return {"role": "system", "content": SYSTEM.format(step=self.project.current_step,
+                                                               context=project_context(self.project))}
+        a = self.agent
+        handoff = (f"\n\nTrabajo previo de otros agentes en este mismo mensaje (ya está hecho: no lo repitas, "
+                   f"haz solo tu parte):\n{self.handoff}") if self.handoff else ""
+        return {"role": "system", "content": AGENT_SYSTEM.format(
+            icon=a.icon, title=a.title, role=a.role, guide=a.guide, step=self.project.current_step,
+            context=project_context(self.project), handoff=handoff)}
+
+    def tool_schemas(self) -> list[dict]:
+        """Tools this agent may call: the specialist's own, or the current step's for the general assistant."""
+        if self.agent is not None:
+            found = [tools.schema(tools.REGISTRY[n]) for n in self.agent.tools if n in tools.REGISTRY]
+        else:
+            found = tools.all_schemas(self.project.current_step)
+        return [s for s in found if self.allow_slow or not tools.REGISTRY[s["function"]["name"]].slow]
 
     def chat(self, history: list[dict], on_event: Callable[[dict], None] | None = None,
              on_text: Callable[[str], None] | None = None) -> ChatResult:
         """history: [{"role": "user"|"assistant", "content": str}, ...] ending with the user message.
         on_event gets tool-call progress; on_text gets the reply text as it streams (each round restarts it)."""
-        schemas = [s for s in tools.all_schemas(self.project.current_step)
-                   if self.allow_slow or not tools.REGISTRY[s["function"]["name"]].slow]
+        schemas = self.tool_schemas()
         msgs = [self.system_message()] + [{"role": m["role"], "content": m["content"]} for m in history[-12:]]
         events: list[dict] = []
         nudged = False
-        fast = self._fast_path(history[-1]["content"] if history else "")
+        fast = self._fast_path(history[-1]["content"] if history else "") \
+            if self.agent is None or "set_target" in self.agent.tools else None
         route = None
         if not fast and history and self._PIN.search(history[-1]["content"]) and \
                 any(s["function"]["name"] == "add_analysis" for s in schemas):
@@ -190,7 +230,7 @@ class Orchestrator:
                                        "y sin inventar cifras del dataset.")
         if fast:
             name, args = fast
-            ev = {"tool": name, "args": args, "result": tools.call(name, self.project, args, actor="llm")}
+            ev = {"tool": name, "args": args, "result": tools.call(name, self.project, args, actor=self.actor)}
             events.append(ev)
             if on_event:
                 on_event({**ev, "status": "done"})
@@ -208,7 +248,8 @@ class Orchestrator:
                              if m.group(1) in tools.REGISTRY and _valid_json(m.group(2))]
                     if calls:
                         content = ""
-                if not calls and not nudged and any(n in content for n in tools.REGISTRY):
+                if not calls and not nudged and (any(n in content for n in tools.REGISTRY) or (
+                        self.agent is not None and not events and self._PROMISE.search(content))):
                     # small models sometimes describe the tool instead of calling it: ask once more
                     nudged = True
                     msgs.append({"role": "assistant", "content": content})
@@ -223,7 +264,7 @@ class Orchestrator:
                     ev = {"tool": name, "args": args, "result": None}
                     if on_event:
                         on_event({**ev, "status": "running"})
-                    ev["result"] = tools.call(name, self.project, args, actor="llm")
+                    ev["result"] = tools.call(name, self.project, args, actor=self.actor)
                     events.append(ev)
                     if on_event:
                         on_event({**ev, "status": "done"})
@@ -271,6 +312,9 @@ class Orchestrator:
 
     _PIN = re.compile(r"\b(agrega|agregar|añade|añadir|fija|fijar|ancla|anclar|pin|pinea|deja|guarda|add)\b.*"
                       r"\b(tablero|panel|board|fij[oa]s?)\b", re.I | re.S)
+
+    # "vamos a realizar esta consulta": a specialist announcing a tool call instead of making it
+    _PROMISE = re.compile(r"\b(vamos a|voy a|procedo a|realizaremos|ejecutar[eé]|let me|i will)\b", re.I)
 
     _SET_TARGET = re.compile(r"\b(fija|fijar|define|definir|usa|usar|establece|establecer|set|use)\b.*"
                              r"\b(objetivo|target|variable a predecir)", re.I | re.S)

@@ -47,7 +47,7 @@ erDiagram
         string ts "ISO 8601 UTC"
         string step "ingesta ... exportar"
         string action "set_target, add_feature_step, ..."
-        string actor "user | eddie | llm | mcp"
+        string actor "user | eddie | llm | llm:agente | supervisor | mcp"
         string rationale
         json payload
     }
@@ -99,7 +99,7 @@ Definido en `src/eddie/tracking.py` (`_SCHEMA`). Las tablas se crean al abrir la
 | `ts` | TEXT | no | Fecha y hora UTC, ISO 8601 |
 | `step` | TEXT | no | Paso de la UI donde ocurrió |
 | `action` | TEXT | no | Acción (ver tabla abajo) |
-| `actor` | TEXT | no | Quién decidió: `user`, `eddie`, `llm` o `mcp` |
+| `actor` | TEXT | no | Quién decidió: `user`, `eddie`, `llm` (agente único), `llm:<agente>` (especialista: `datos`, `features`, `modelado`, `explicador`), `supervisor` (delegación) o `mcp` |
 | `rationale` | TEXT | sí | Razón en lenguaje natural |
 | `payload` | TEXT (JSON) | sí | Detalle: paso de feature, estrategia, métricas... |
 

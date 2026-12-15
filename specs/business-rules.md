@@ -6,7 +6,7 @@ Reglas que EDDIE hace cumplir. Cada una dice por qué existe, dónde está en el
 
 <a id="rn-01"></a>
 ### RN-01 · Toda acción que cambia el proyecto queda registrada
-Fijar objetivo, agregar o quitar features, cambiar la estrategia, entrenar, aceptar o rechazar limpieza, guardar umbral y exportar escriben una fila en `decisions` con **actor** (`user`, `eddie`, `llm`, `mcp`), razón y detalle.
+Fijar objetivo, agregar o quitar features, cambiar la estrategia, entrenar, aceptar o rechazar limpieza, guardar umbral y exportar escriben una fila en `decisions` con **actor** (`user`, `eddie`, `llm`, `llm:<agente>`, `supervisor`, `mcp`), razón y detalle.
 - **Por qué:** el problema del proyecto es que "no queda registro de por qué se tomó cada decisión".
 - **Código:** `Project.log` → `tracking.log_decision` (`src/eddie/project.py`, `src/eddie/tracking.py`); el actor llega desde `tools.call`.
 - **Pruebas:** `test_core.py::test_project_lifecycle_and_decisions`, `test_tools_mcp.py::test_tool_flow_logs_llm_decisions`, `test_analysis.py::test_decide_cleaning_yes_and_no_are_logged`.

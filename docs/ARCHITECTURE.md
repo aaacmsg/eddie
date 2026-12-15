@@ -7,7 +7,9 @@ How the diagram's layers map to code:
 | Diagram layer | Component | Code |
 |---|---|---|
 | 1. Presentación | Streamlit UI: 9-step guided flow + assistant chat | `app.py`, `src/eddie/ui/` |
-| 2. Orquestación | Orchestrator agent (intent → plan → tool calls) | `src/eddie/llm/orchestrator.py` |
+| 2. Orquestación | Supervisor: delegates each chat message to 1-2 specialist agents, shared blackboard, reviewer of figures (ADR 0002) | `src/eddie/llm/supervisor.py` |
+| | Specialist LLM agents: Datos, Features, Modelado, Explicador (own role prompt + tool subset) | `src/eddie/llm/agents.py` |
+| | Tool loop shared by every agent (intent → tool calls → answer); single-agent mode | `src/eddie/llm/orchestrator.py` |
 | | MCP: agents exposed as standard tools | `src/eddie/mcp_server.py` (stdio / streamable HTTP) |
 | | n8n workflows | via the MCP server, see `docs/INTEGRATIONS.md` |
 | | Jev: typed, calibrated decisions (chat routing) | `src/eddie/llm/decide.py` (TypeSafe API, optional; local fallback) |
@@ -35,7 +37,7 @@ How the diagram's layers map to code:
 user ──> Streamlit step / chat
             │
             ├─ step UI calls agents directly ─────────────┐
-            └─ chat → Orchestrator (Qwen via Ollama)       │
+            └─ chat → Supervisor → specialists (Qwen) → reviewer
                         │ tool calls                       ▼
                         └────────────> eddie.tools (registry) ──> agents ──> Project (Polars, Parquet, joblib)
                                             ▲                                   │

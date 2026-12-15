@@ -86,6 +86,7 @@ eddie</pre>
         <tr><td><code>OLLAMA_HOST</code></td><td><code>http://localhost:11434</code></td><td>Servidor de Ollama</td></tr>
         <tr><td><code>EDDIE_LLM_MODEL</code></td><td><code>qwen2.5:3b</code></td><td>Modelo del asistente (también elegible en la barra lateral)</td></tr>
         <tr><td><code>EDDIE_NUM_CTX</code></td><td><code>8192</code></td><td>Tamaño de contexto (uno solo, para que Ollama no recargue el modelo)</td></tr>
+        <tr><td><code>EDDIE_MULTIAGENT</code></td><td><code>1</code></td><td>Asistente multiagente (supervisor + especialistas + revisor); <code>0</code> = agente único</td></tr>
         <tr><td><code>EDDIE_KEEP_ALIVE</code></td><td><code>30m</code></td><td>Cuánto tiempo Ollama mantiene el modelo cargado</td></tr>
         <tr><td><code>EDDIE_SAMPLE_ROWS</code></td><td><code>20000</code></td><td>Filas de muestra para estadísticas costosas (normalidad, Isolation Forest, SHAP)</td></tr>
         <tr><td><code>EDDIE_RANDOM_STATE</code></td><td><code>42</code></td><td>Semilla global</td></tr>
@@ -102,7 +103,8 @@ eddie</pre>
       <table>
         <tr><th>Capa</th><th>Código</th></tr>
         <tr><td>Interfaz: 9 pasos + chat</td><td><code>app.py</code>, <code>src/eddie/ui/</code></td></tr>
-        <tr><td>Orquestador (Qwen vía Ollama, tool calling)</td><td><code>src/eddie/llm/orchestrator.py</code></td></tr>
+        <tr><td>Asistente multiagente: supervisor, especialistas (Datos, Features, Modelado, Explicador) y revisor de cifras</td><td><code>src/eddie/llm/supervisor.py</code>, <code>agents.py</code></td></tr>
+        <tr><td>Bucle de herramientas de cada agente (Qwen vía Ollama, tool calling)</td><td><code>src/eddie/llm/orchestrator.py</code></td></tr>
         <tr><td>Decisiones tipadas (Jev)</td><td><code>src/eddie/llm/decide.py</code>, <code>advisor.py</code></td></tr>
         <tr><td>Agentes: calidad, estadística, outliers, análisis modular, features, recomendación, entrenamiento, insights, explicabilidad</td><td><code>src/eddie/agents/</code></td></tr>
         <tr><td>Registro de herramientas (chat + MCP)</td><td><code>src/eddie/tools.py</code></td></tr>
@@ -111,7 +113,7 @@ eddie</pre>
       </table>
       <pre>usuario ──> paso de Streamlit / chat
               ├─ la interfaz llama a los agentes directamente
-              └─ chat → Orquestador (Qwen) ── tool calls ──> eddie.tools ──> agentes ──> Proyecto
+              └─ chat → Supervisor → especialistas (Qwen) → revisor ── tool calls ──> eddie.tools ──> agentes ──> Proyecto
                                                      ▲                            │
                               servidor MCP ──────────┘                            └─> bitácora (SQLite)</pre>
     </section>
@@ -139,7 +141,7 @@ eddie</pre>
         <tr><td>Features</td><td><code>suggest_features</code>, <code>add_feature</code>, <code>remove_feature</code></td></tr>
         <tr><td>Estrategia y entrenamiento</td><td><code>recommend_strategy</code>, <code>update_strategy</code>, <code>train_models</code>, <code>finalize_model</code>, <code>list_runs</code>, <code>set_threshold</code></td></tr>
         <tr><td>Explicación y trazabilidad</td><td><code>explain_model</code>, <code>decision_log</code></td></tr>
-        <tr><td>Solo MCP</td><td><code>list_projects</code>, <code>create_project_from_file</code>, <code>create_project_from_sql</code>, <code>export_kedro</code></td></tr>
+        <tr><td>Solo MCP</td><td><code>list_projects</code>, <code>create_project_from_file</code>, <code>create_project_from_sql</code>, <code>export_kedro</code>, <code>ask_agent</code> (pregunta al asistente multiagente)</td></tr>
       </table>
     </section>
 

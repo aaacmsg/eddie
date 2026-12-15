@@ -80,7 +80,10 @@ Ver también [`docs/AGREEMENTS.md`](AGREEMENTS.md#identifying-human-and-agent-wo
 
 | Agente | Tipo | Rol | Código |
 |---|---|---|---|
-| Orquestador (Qwen 2.5 3B en Ollama) | LLM local | Interpreta la intención, elige herramientas, explica resultados | `src/eddie/llm/orchestrator.py` |
+| Supervisor | Reglas + Jev opcional | Reparte cada mensaje del chat entre 1 y 2 especialistas, con pizarra compartida | `src/eddie/llm/supervisor.py` |
+| 📊 Datos · 🧪 Features · 🤖 Modelado · 💡 Explicador | LLM local (Qwen 2.5 3B), un rol y herramientas propias cada uno | EDA y limpieza · objetivo y features · estrategia y entrenamiento · SHAP, diagnósticos y producción | `src/eddie/llm/agents.py` |
+| Revisor | Determinista + LLM si hace falta | Comprueba que cada cifra de la respuesta sale de las herramientas; corrige o avisa | `src/eddie/llm/supervisor.py` (`review`) |
+| Orquestador (agente único) | LLM local | Modo sin multiagente: interpreta la intención, elige herramientas, explica resultados | `src/eddie/llm/orchestrator.py` |
 | Jev (TypeSafe) | Decisor calibrado, API opcional | Elige la herramienta del chat (≥ 0.6) y aconseja en Objetivo, Insights, Features y Exportar | `src/eddie/llm/decide.py`, `advisor.py` |
 | Calidad de datos | Determinista | Tipos, nulos, duplicados, puntaje de calidad | `src/eddie/agents/quality.py` |
 | Estadística | Determinista | Distribuciones, percentiles, normalidad, correlaciones, pruebas contra el objetivo | `src/eddie/agents/stats.py` |
