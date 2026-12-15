@@ -52,6 +52,28 @@ def _wrap(t: tools.Tool):
     return handler
 
 
+def ask_agent_impl(project_id: str, question: str, agent: str = "") -> dict:
+    from eddie.llm import agents as A
+    from eddie.llm.orchestrator import available
+    from eddie.llm.supervisor import Supervisor
+
+    try:
+        project = Project.load(project_id)
+    except FileNotFoundError as exc:
+        return {"error": str(exc), "projects": [p["id"] for p in Project.list_all()]}
+    if agent and agent not in A.SPECIALISTS:
+        return {"error": f"Unknown agent '{agent}'", "agents": sorted(A.SPECIALISTS)}
+    ok, msg = available()
+    if not ok:
+        return {"error": msg}
+    sup = Supervisor(project, decisions="off")
+    if agent:
+        sup.plan = lambda text: {"agents": [agent], "backend": "mcp", "confidence": 1.0}
+    res = sup.chat([{"role": "user", "content": question}])
+    return {"reply": res.reply, "error": res.error, "agents": res.agents, "review": res.review,
+            "tools": [{"agent": ev.get("agent"), "tool": ev["tool"], "args": ev["args"]} for ev in res.events]}
+
+
 def build_server() -> _Server:
     server = _Server("eddie", instructions=INSTRUCTIONS)
 
@@ -83,6 +105,13 @@ def build_server() -> _Server:
         p = Project.load(project_id)
         path = exporter.export_kedro(p, run_id or p.best_run_id)
         return {"zip": str(path)}
+
+    @server.tool()
+    def ask_agent(project_id: str, question: str, agent: str = "") -> dict:
+        """Ask EDDIE's multi-agent assistant (local Ollama model) a question about a project. agent: datos,
+        features, modelado or explicador; empty lets the supervisor choose. Returns the reply, the agents
+        that worked, the tools they called and the reviewer's verdict on the figures."""
+        return ask_agent_impl(project_id, question, agent)
 
     for t in tools.REGISTRY.values():
         server.add_tool(_wrap(t), name=t.name, description=t.description)

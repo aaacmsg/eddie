@@ -334,7 +334,9 @@ def render_board(p: Project, step: str, empty_hint: bool = True) -> None:
     for m in mods:
         with st.container(border=True):
             c1, c2 = st.columns([0.9, 0.1])
-            who = {"llm": "🤖 asistente", "user": "🧑 tú", "mcp": "🔌 MCP"}.get(m.get("created_by"), m.get("created_by"))
+            by = m.get("created_by") or ""
+            who = {"llm": "🤖 asistente", "user": "🧑 tú", "mcp": "🔌 MCP"}.get(by) or (
+                f"🤖 agente {by.split(':', 1)[1]}" if by.startswith("llm:") else by)
             c1.markdown(f"**{KIND_LABELS.get(m['kind'], m['kind'])} · {m['title']}**  \n"
                         f"<small>{who}{' · ' + m['note'] if m.get('note') else ''}</small>", unsafe_allow_html=True)
             if c2.button("🗑", key=f"rm_{m['id']}", help="Quitar del tablero"):

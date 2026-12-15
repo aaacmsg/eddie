@@ -26,3 +26,5 @@ LLM_OPTIONS = {"temperature": 0.2, "num_ctx": int(_env("EDDIE_NUM_CTX", "8192"))
 RANDOM_STATE = int(_env("EDDIE_RANDOM_STATE", "42"))
 # Rows used for expensive statistics (normality tests, isolation forest, SHAP).
 SAMPLE_ROWS = int(_env("EDDIE_SAMPLE_ROWS", "20000"))
+# Multi-agent assistant (supervisor + specialists + reviewer). 0 = single general assistant.
+MULTIAGENT = _env("EDDIE_MULTIAGENT", "1") != "0"

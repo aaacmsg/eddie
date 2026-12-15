@@ -4,7 +4,8 @@ EDDIE expone sus agentes como **herramientas**. Un mismo registro (`src/eddie/to
 
 | Puerta | Quién la usa | Código | Actor registrado |
 |---|---|---|---|
-| Asistente de la app | Qwen (Ollama) con tool calling, enrutado opcionalmente por Jev | `src/eddie/llm/orchestrator.py` | `llm` |
+| Asistente de la app (modo multiagente, por defecto) | Supervisor que delega en especialistas Qwen (Ollama) con tool calling; revisor de cifras | `src/eddie/llm/supervisor.py`, `src/eddie/llm/agents.py` | `llm:<agente>` (`llm:datos`, `llm:features`, `llm:modelado`, `llm:explicador`); `supervisor` para la delegación |
+| Asistente de la app (agente único) | Qwen (Ollama) con tool calling, enrutado opcionalmente por Jev | `src/eddie/llm/orchestrator.py` | `llm` |
 | Servidor MCP | Claude Desktop, Claude Code, n8n u otro agente | `src/eddie/mcp_server.py` | `mcp` |
 | Interfaz (clics) | El usuario | `src/eddie/ui/` (llama a los agentes y a `Project`) | `user` |
 
@@ -13,7 +14,7 @@ EDDIE expone sus agentes como **herramientas**. Un mismo registro (`src/eddie/to
 - `tools.call(name, project, args, actor)` **nunca lanza excepciones**: los errores vuelven como `{"error": "..."}` para que el chat no se caiga. Los argumentos desconocidos se descartan.
 - Los esquemas JSON (formato de funciones OpenAI/Ollama) se generan de las firmas y anotaciones de tipo (`tools.schema`). `project` y `actor` nunca se exponen.
 - Las herramientas que **cambian estado** registran una decisión con su actor (ver [reglas de negocio](business-rules.md#rn-01)).
-- En la app, cada paso ofrece solo un subconjunto (`tools.STEP_TOOLS`): los modelos pequeños eligen mejor entre menos opciones.
+- En la app, cada paso ofrece solo un subconjunto (`tools.STEP_TOOLS`) y, en modo multiagente, cada especialista solo ve las suyas (`agents.SPECIALISTS`): los modelos pequeños eligen mejor entre menos opciones.
 
 ## Servidor MCP
 
@@ -30,6 +31,7 @@ Además de todas las herramientas del registro (con un parámetro extra obligato
 | `create_project_from_file` | `path`: string, `name?`: string | Proyecto creado y resumen del dataset |
 | `create_project_from_sql` | `url`: string, `table?`: string, `query?`: string, `name?`: string | Proyecto creado. `query` solo admite `SELECT` / `WITH` |
 | `export_kedro` | `project_id`: string, `run_id?`: string | Ruta del zip del proyecto Kedro (por defecto, la mejor corrida) |
+| `ask_agent` | `project_id`: string, `question`: string, `agent?`: `datos` \| `features` \| `modelado` \| `explicador` | Respuesta del asistente multiagente (Ollama local), agentes que trabajaron, herramientas llamadas y veredicto del revisor |
 
 `EDDIE_HOME` hace que la app y el servidor MCP compartan el mismo workspace.
 
